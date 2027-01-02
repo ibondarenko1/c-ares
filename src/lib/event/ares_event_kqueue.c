@@ -43,16 +43,17 @@
 
 typedef struct {
   int            kqueue_fd;
-  struct kevent *changelist;
+  struct kevent * ARES_COUNTED_BY(nchanges_alloc) changelist;
   size_t         nchanges;
   size_t         nchanges_alloc;
-  /* Same number of items as changelist (i.e. nchanges_alloc) */
-  struct kevent *eventlist;
+  /* At least as many items as changelist */
+  struct kevent * ARES_COUNTED_BY(nevents_alloc)  eventlist;
+  size_t                                          nevents_alloc;
 } ares_evsys_kqueue_t;
 
 static void ares_evsys_kqueue_destroy(ares_event_thread_t *e)
 {
-  ares_evsys_kqueue_t *kq = NULL;
+  ares_evsys_kqueue_t * ARES_SINGLE kq = NULL;
 
   if (e == NULL) {
     return;
@@ -75,7 +76,7 @@ static void ares_evsys_kqueue_destroy(ares_event_thread_t *e)
 
 static ares_bool_t ares_evsys_kqueue_init(ares_event_thread_t *e)
 {
-  ares_evsys_kqueue_t *kq = NULL;
+  ares_evsys_kqueue_t * ARES_SINGLE kq = NULL;
 
   kq = ares_malloc_zero(sizeof(*kq));
   if (kq == NULL) {
@@ -94,16 +95,15 @@ static ares_bool_t ares_evsys_kqueue_init(ares_event_thread_t *e)
   fcntl(kq->kqueue_fd, F_SETFD, FD_CLOEXEC);
 #  endif
 
+  kq->changelist     = ares_malloc_zero_array(8, sizeof(*kq->changelist));
   kq->nchanges_alloc = 8;
-  kq->changelist =
-    ares_malloc_zero_array(kq->nchanges_alloc, sizeof(*kq->changelist));
   if (kq->changelist == NULL) {
     ares_evsys_kqueue_destroy(e);
     return ARES_FALSE;
   }
 
-  kq->eventlist =
-    ares_malloc_zero_array(kq->nchanges_alloc, sizeof(*kq->eventlist));
+  kq->eventlist     = ares_malloc_zero_array(8, sizeof(*kq->eventlist));
+  kq->nevents_alloc = 8;
   if (kq->eventlist == NULL) {
     ares_evsys_kqueue_destroy(e);
     return ARES_FALSE;
@@ -132,24 +132,27 @@ static void ares_evsys_kqueue_enqueue(ares_evsys_kqueue_t *kq, int fd,
 
   if (idx >= kq->nchanges_alloc) {
     size_t         new_alloc = kq->nchanges_alloc << 1;
-    struct kevent *newlist   = ares_realloc_zero_array(
-      kq->changelist, kq->nchanges_alloc, new_alloc, sizeof(*kq->changelist));
+    struct kevent *newlist;
+
+    /* kevent() reports a failing changelist entry in the eventlist only if
+     * there is enough room, otherwise it fails the whole call.  The eventlist
+     * grows first, so that every error always has a slot. */
+    newlist = ares_realloc_zero_array(kq->eventlist, kq->nevents_alloc,
+                                      new_alloc, sizeof(*kq->eventlist));
+    if (newlist == NULL) {
+      return; /* LCOV_EXCL_LINE: OutOfMemory */
+    }
+    kq->eventlist     = newlist;
+    kq->nevents_alloc = new_alloc;
+
+    newlist = ares_realloc_zero_array(kq->changelist, kq->nchanges_alloc,
+                                      new_alloc, sizeof(*kq->changelist));
     if (newlist == NULL) {
       /* Keep the existing change list rather than replacing it with NULL and
        * then writing through it; this change is dropped. */
       return; /* LCOV_EXCL_LINE: OutOfMemory */
     }
-    kq->changelist = newlist;
-
-    /* kevent() reports a failing changelist entry in the eventlist only if
-     * there is enough room, otherwise it fails the whole call.  We keep the
-     * eventlist the same size as the changelist so every error has a slot. */
-    newlist = ares_realloc_zero_array(kq->eventlist, kq->nchanges_alloc,
-                                      new_alloc, sizeof(*kq->eventlist));
-    if (newlist == NULL) {
-      return; /* LCOV_EXCL_LINE: OutOfMemory */
-    }
-    kq->eventlist      = newlist;
+    kq->changelist     = newlist;
     kq->nchanges_alloc = new_alloc;
   }
 
@@ -165,7 +168,7 @@ static void ares_evsys_kqueue_event_process(ares_event_t      *event,
                                             ares_event_flags_t new_flags)
 {
   ares_event_thread_t *e = event->e;
-  ares_evsys_kqueue_t *kq;
+  ares_evsys_kqueue_t * ARES_SINGLE kq;
 
   if (e == NULL) {
     return;
@@ -215,8 +218,8 @@ static void ares_evsys_kqueue_event_mod(ares_event_t      *event,
 static size_t ares_evsys_kqueue_wait(ares_event_thread_t *e,
                                      unsigned long        timeout_ms)
 {
-  ares_evsys_kqueue_t *kq      = e->ev_sys_data;
-  size_t               nevents = kq->nchanges_alloc;
+  ares_evsys_kqueue_t * ARES_SINGLE kq      = e->ev_sys_data;
+  size_t                            nevents = kq->nevents_alloc;
   int                  rv;
   size_t               i;
   struct timespec      ts;
@@ -240,9 +243,9 @@ static size_t ares_evsys_kqueue_wait(ares_event_thread_t *e,
   nevents      = (size_t)rv;
 
   for (i = 0; i < nevents; i++) {
-    /* kevent() fills at most nchanges_alloc entries, the size of eventlist */
+    /* kevent() fills at most nevents_alloc entries, the size of eventlist */
     const struct kevent *kev = ARES_UNSAFE_BUFFERS(&kq->eventlist[i]);
-    ares_event_t        *ev;
+    ares_event_t * ARES_SINGLE ev;
     ares_event_flags_t   flags = 0;
 
     ev = ares_htable_asvp_get_direct(e->ev_sock_handles,

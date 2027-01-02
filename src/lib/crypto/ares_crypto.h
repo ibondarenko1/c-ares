@@ -186,7 +186,9 @@ ares_status_t ares_tls_alpn_append(ares_buf_t *out, const char *proto);
  *  \param[in] len  Protocol length, zero if none
  *  \return ARES_TRUE if the server selected dot or did not negotiate ALPN
  */
-ares_bool_t ares_tls_alpn_valid(const unsigned char *protocol, size_t len);
+ares_bool_t
+  ares_tls_alpn_valid(const unsigned char * ARES_COUNTED_BY(len) protocol,
+                      size_t                                     len);
 
 /*! Return the name to use for SNI and certificate verification.
  *  \param[in] conn  TLS connection
@@ -206,7 +208,7 @@ ares_tls_verify_t ares_tls_effective_verify(const struct ares_conn *conn);
  *  \param[in] conn  TLS connection
  *  \return Key to release with ares_free(), or NULL on allocation failure.
  */
-char *ares_tls_session_key(const struct ares_conn *conn);
+char * ARES_NUL_TERMINATED ares_tls_session_key(const struct ares_conn *conn);
 
 /*! Set the CA certificate(s) in PEM form that are trusted in addition to, or
  *  instead of, the system roots.  They replace the certificates of an earlier
@@ -225,9 +227,10 @@ char *ares_tls_session_key(const struct ares_conn *conn);
  *          NULL, ARES_EBADSTR if none could be parsed, otherwise an
  *          ares_status_t error
  */
-ares_status_t ares_tls_set_cadata(ares_crypto_ctx_t   *crypto_ctx,
-                                  const unsigned char *pem, size_t len,
-                                  unsigned int flags);
+ares_status_t
+  ares_tls_set_cadata(ares_crypto_ctx_t                         *crypto_ctx,
+                      const unsigned char * ARES_COUNTED_BY(len) pem,
+                      size_t len, unsigned int flags);
 
 /*! Find the next certificate in PEM data.  Text around the certificates and
  * other kinds of PEM blocks are skipped.  Both backends use this and decode one
@@ -413,9 +416,10 @@ void ares_cryptoimp_reinit_after_restore(ares_cryptoimp_ctx_t *ctx,
  *  \return ARES_SUCCESS (even if none could be parsed), otherwise an
  *          ares_status_t error
  */
-ares_status_t ares_tlsimp_set_cadata(ares_cryptoimp_ctx_t *ctx,
-                                     const unsigned char *pem, size_t len,
-                                     ares_bool_t exclusive, size_t *count);
+ares_status_t
+  ares_tlsimp_set_cadata(ares_cryptoimp_ctx_t                      *ctx,
+                         const unsigned char * ARES_COUNTED_BY(len) pem,
+                         size_t len, ares_bool_t exclusive, size_t *count);
 #endif
 #if defined(CARES_CRYPTO_OPENSSL)
 /*! OpenSSL backend implementation of ares_tls_drbg_reseed_counter().

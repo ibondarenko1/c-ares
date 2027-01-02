@@ -38,15 +38,17 @@
  * are the characters of the string. The returned result will be NULL
  * terminated.
  */
-ares_status_t ares_expand_string_ex(const unsigned char *encoded,
-                                    const unsigned char *abuf, size_t alen,
-                                    unsigned char **s, size_t *enclen)
+ares_status_t
+  ares_expand_string_ex(const unsigned char                        *encoded,
+                        const unsigned char * ARES_COUNTED_BY(alen) abuf,
+                        size_t alen, unsigned char **s, size_t *enclen)
 {
   ares_status_t status;
-  ares_buf_t   *buf = NULL;
+  ares_buf_t * ARES_SINGLE             buf = NULL;
   size_t        start_len;
   size_t        offset;
   size_t        len = 0;
+  unsigned char * ARES_COUNTED_BY(len) bytes = NULL;
 
   if (encoded == NULL || abuf == NULL || alen == 0 || enclen == NULL) {
     return ARES_EBADSTR; /* EFORMERR would be better */
@@ -79,7 +81,12 @@ ares_status_t ares_expand_string_ex(const unsigned char *encoded,
   }
 
   start_len = ares_buf_len(buf);
-  status    = ares_buf_parse_dns_binstr(buf, ares_buf_len(buf), s, &len);
+  status    = ares_buf_parse_dns_binstr(buf, ares_buf_len(buf), &bytes, &len);
+  if (s != NULL) {
+    *s = ARES_SET_SINGLE(unsigned char *, bytes);
+  } else {
+    ares_free(bytes);
+  }
   /* hrm, no way to pass back 'len' with the prototype */
   if (status != ARES_SUCCESS) {
     goto done;
@@ -112,7 +119,9 @@ int ares_expand_string(const unsigned char *encoded, const unsigned char *abuf,
     return ARES_EBADRESP;
   }
 
-  status = ares_expand_string_ex(encoded, abuf, (size_t)alen, s, &temp_enclen);
+  status = ares_expand_string_ex(
+    encoded, ARES_SET_BOUNDS(const unsigned char *, abuf, (size_t)alen),
+    (size_t)alen, s, &temp_enclen);
 
   *enclen = (long)temp_enclen;
   return (int)status;

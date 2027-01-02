@@ -56,13 +56,13 @@ static unsigned int hash_func(const void *key, unsigned int seed)
 
 static const void *bucket_key(const void *bucket)
 {
-  const ares_htable_vpvp_bucket_t *arg = bucket;
+  const ares_htable_vpvp_bucket_t * ARES_SINGLE arg = bucket;
   return arg->key;
 }
 
 static void bucket_free(void *bucket)
 {
-  ares_htable_vpvp_bucket_t *arg = bucket;
+  ares_htable_vpvp_bucket_t * ARES_SINGLE arg = bucket;
 
   if (arg->parent->free_key) {
     arg->parent->free_key(arg->key);
@@ -147,7 +147,7 @@ fail:
 ares_bool_t ares_htable_vpvp_get(const ares_htable_vpvp_t *htable,
                                  const void *key, void **val)
 {
-  ares_htable_vpvp_bucket_t *bucket = NULL;
+  ares_htable_vpvp_bucket_t * ARES_SINGLE bucket = NULL;
 
   if (val) {
     *val = NULL;
@@ -171,7 +171,7 @@ ares_bool_t ares_htable_vpvp_get(const ares_htable_vpvp_t *htable,
 void *ares_htable_vpvp_get_direct(const ares_htable_vpvp_t *htable,
                                   const void               *key)
 {
-  void *val = NULL;
+  void * ARES_SINGLE val = NULL;
   ares_htable_vpvp_get(htable, key, &val);
   return val;
 }

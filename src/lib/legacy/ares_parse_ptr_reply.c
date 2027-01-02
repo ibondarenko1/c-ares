@@ -40,10 +40,10 @@ ares_status_t ares_parse_ptr_reply_dnsrec(const ares_dns_record_t *dnsrec,
 {
   ares_status_t   status;
   struct hostent *hostent  = NULL;
-  const char     *hostname = NULL;
-  const char     *ptrname  = NULL;
-  ares_array_t   *aliases  = NULL;
-  char           *alias    = NULL;
+  const char * ARES_NUL_TERMINATED hostname = NULL;
+  const char * ARES_NUL_TERMINATED ptrname  = NULL;
+  ares_array_t * ARES_SINGLE       aliases  = NULL;
+  char * ARES_NUL_TERMINATED       alias    = NULL;
   size_t          naliases = 0;
   size_t          i;
   size_t          ancount;
@@ -84,7 +84,8 @@ ares_status_t ares_parse_ptr_reply_dnsrec(const ares_dns_record_t *dnsrec,
       status = ARES_ENOMEM;
       goto done;
     }
-    memcpy(addrcopy, addr, (size_t)addrlen);
+    memcpy(addrcopy, ARES_SET_BOUNDS(const char *, addr, (size_t)addrlen),
+           (size_t)addrlen);
     /* The one address, followed by the NULL terminator */
     *hostent->h_addr_list = addrcopy;
   }
@@ -100,7 +101,7 @@ ares_status_t ares_parse_ptr_reply_dnsrec(const ares_dns_record_t *dnsrec,
 
   /* Cycle through answers */
   for (i = 0; i < ancount; i++) {
-    const char          *target;
+    const char * ARES_NUL_TERMINATED target;
     ares_bool_t          is_ipv4_form;
     const ares_dns_rr_t *rr =
       ares_dns_record_rr_get_const(dnsrec, ARES_SECTION_ANSWER, i);
@@ -161,7 +162,8 @@ ares_status_t ares_parse_ptr_reply_dnsrec(const ares_dns_record_t *dnsrec,
      * address of the peer, e.g. in the node returned by ares_getnameinfo(),
      * which is also where the real address goes if there is no name.  It can't
      * be a hostname (RFC 1123 section 2.1), so ignore the record. */
-    status = ares_str_is_ipv4_form(target, ares_strlen(target), &is_ipv4_form);
+    status = ares_str_is_ipv4_form(ARES_STR_BOUNDS(target), ares_strlen(target),
+                                   &is_ipv4_form);
     if (status != ARES_SUCCESS) {
       goto done;
     }
@@ -229,7 +231,7 @@ int ares_parse_ptr_reply(const unsigned char *abuf, int alen_int,
                          struct hostent **host)
 {
   size_t             alen;
-  ares_dns_record_t *dnsrec = NULL;
+  ares_dns_record_t * ARES_SINGLE dnsrec = NULL;
   ares_status_t      status;
 
   *host = NULL;

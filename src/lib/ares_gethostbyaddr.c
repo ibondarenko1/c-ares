@@ -97,9 +97,13 @@ void ares_gethostbyaddr_nolock(ares_channel_t *channel, const void *addr,
   }
   aquery->channel = channel;
   if (family == AF_INET) {
-    memcpy(&aquery->addr.addr.addr4, addr, sizeof(aquery->addr.addr.addr4));
+    memcpy(&aquery->addr.addr.addr4,
+           ARES_SET_BOUNDS(const void *, addr, sizeof(aquery->addr.addr.addr4)),
+           sizeof(aquery->addr.addr.addr4));
   } else {
-    memcpy(&aquery->addr.addr.addr6, addr, sizeof(aquery->addr.addr.addr6));
+    memcpy(&aquery->addr.addr.addr6,
+           ARES_SET_BOUNDS(const void *, addr, sizeof(aquery->addr.addr.addr6)),
+           sizeof(aquery->addr.addr.addr6));
   }
   aquery->addr.family = family;
   aquery->callback    = callback;
@@ -124,13 +128,14 @@ static void next_lookup(struct addr_query *aquery)
 {
   unsigned char   lookup;
   ares_status_t   status;
-  struct hostent *host = NULL;
-  char           *name;
+  struct hostent * ARES_SINGLE host = NULL;
+  char * ARES_NUL_TERMINATED   name;
 
   while (ares_buf_fetch_bytes(aquery->lookups, &lookup, 1) == ARES_SUCCESS) {
     switch (lookup) {
       case 'b':
-        name = ares_dns_addr_to_ptr(&aquery->addr);
+        name =
+          ARES_SET_NUL_TERMINATED(char *, ares_dns_addr_to_ptr(&aquery->addr));
         if (name == NULL) {
           end_aquery(aquery, ARES_ENOMEM,
                      NULL); /* LCOV_EXCL_LINE: OutOfMemory */
@@ -164,7 +169,7 @@ static void addr_callback(void *arg, ares_status_t status, size_t timeouts,
                           const ares_dns_record_t *dnsrec)
 {
   struct addr_query *aquery = (struct addr_query *)arg;
-  struct hostent    *host;
+  struct hostent * ARES_SINGLE host;
   size_t             addrlen;
 
   aquery->timeouts += timeouts;
@@ -203,7 +208,7 @@ static ares_status_t file_lookup(ares_channel_t         *channel,
 {
   char                      ipaddr[INET6_ADDRSTRLEN];
   const void               *ptr   = NULL;
-  const ares_hosts_entry_t *entry = NULL;
+  const ares_hosts_entry_t * ARES_SINGLE entry = NULL;
   ares_status_t             status;
 
   if (addr->family == AF_INET) {
@@ -220,7 +225,8 @@ static ares_status_t file_lookup(ares_channel_t         *channel,
     return ARES_ENOTFOUND;
   }
 
-  status = ares_hosts_search_ipaddr(channel, ARES_FALSE, ipaddr, &entry);
+  status = ares_hosts_search_ipaddr(channel, ARES_FALSE,
+                                    ARES_STR_FROM_ARRAY(ipaddr), &entry);
   if (status != ARES_SUCCESS) {
     return status;
   }

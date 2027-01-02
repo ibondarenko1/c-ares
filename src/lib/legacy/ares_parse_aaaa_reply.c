@@ -56,7 +56,7 @@ int ares_parse_aaaa_reply(const unsigned char *abuf, int alen,
   char                *question_hostname = NULL;
   ares_status_t        status;
   size_t               req_naddrttls = 0;
-  ares_dns_record_t   *dnsrec        = NULL;
+  ares_dns_record_t * ARES_SINGLE dnsrec        = NULL;
 
   if (host != NULL) {
     *host = NULL;

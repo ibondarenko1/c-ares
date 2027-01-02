@@ -33,13 +33,15 @@
 
 #include "ares_nameser.h"
 
-ares_status_t ares_expand_name_validated(const unsigned char *encoded,
-                                         const unsigned char *abuf, size_t alen,
-                                         char **s, size_t *enclen,
-                                         ares_bool_t is_hostname)
+ares_status_t
+  ares_expand_name_validated(const unsigned char *encoded,
+                             const unsigned char * ARES_COUNTED_BY(alen) abuf,
+                             size_t alen, char **s, size_t *enclen,
+                             ares_bool_t is_hostname)
 {
   ares_status_t status;
-  ares_buf_t   *buf = NULL;
+  ares_buf_t * ARES_SINGLE   buf  = NULL;
+  char * ARES_NUL_TERMINATED name = NULL;
   size_t        start_len;
   size_t        offset;
 
@@ -74,12 +76,17 @@ ares_status_t ares_expand_name_validated(const unsigned char *encoded,
   }
 
   start_len = ares_buf_len(buf);
-  status    = ares_dns_name_parse(buf, s, is_hostname, ARES_TRUE);
+  status =
+    ares_dns_name_parse(buf, s == NULL ? NULL : &name, is_hostname, ARES_TRUE);
   if (status != ARES_SUCCESS) {
     goto done;
   }
 
   *enclen = start_len - ares_buf_len(buf);
+
+  if (s != NULL) {
+    *s = ARES_SET_SINGLE(char *, name);
+  }
 
 done:
   ares_buf_destroy(buf);
@@ -104,8 +111,9 @@ int ares_expand_name(const unsigned char *encoded, const unsigned char *abuf,
     return ARES_EBADNAME;
   }
 
-  status  = ares_expand_name_validated(encoded, abuf, (size_t)alen, s,
-                                       &enclen_temp, ARES_FALSE);
+  status = ares_expand_name_validated(
+    encoded, ARES_SET_BOUNDS(const unsigned char *, abuf, (size_t)alen),
+    (size_t)alen, s, &enclen_temp, ARES_FALSE);
   *enclen = (long)enclen_temp;
   return (int)status;
 }

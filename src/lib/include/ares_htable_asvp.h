@@ -74,8 +74,8 @@ CARES_EXTERN ares_htable_asvp_t *
  *  \param[out] num      Count of returned keys
  *  \return Array of keys in the hashtable. Must be free'd with ares_free().
  */
-CARES_EXTERN ares_socket_t *
-  ares_htable_asvp_keys(const ares_htable_asvp_t *htable, size_t *num);
+CARES_EXTERN ares_socket_t * ARES_COUNTED_BY(*num)
+ares_htable_asvp_keys(const ares_htable_asvp_t *htable, size_t *num);
 
 
 /*! Insert key/value into hash table

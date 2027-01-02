@@ -126,7 +126,8 @@ static ares_status_t parse_sort(ares_buf_t *buf, struct apattern *pat)
 
   /* Parse it to make sure its valid */
   pat->addr.family = AF_UNSPEC;
-  if (ares_dns_pton(ipaddr, &pat->addr, &addrlen) == NULL) {
+  if (ares_dns_pton(ARES_STR_FROM_ARRAY(ipaddr), &pat->addr, &addrlen) ==
+      NULL) {
     return ARES_EBADSTR;
   }
 
@@ -154,10 +155,10 @@ static ares_status_t parse_sort(ares_buf_t *buf, struct apattern *pat)
       return status;
     }
 
-    if (ares_str_isnum(maskstr)) {
+    if (ares_str_isnum(ARES_STR_FROM_ARRAY(maskstr))) {
       /* Numeric mask */
       unsigned int mask;
-      if (!ares_str_parse_uint(maskstr, 128, &mask)) {
+      if (!ares_str_parse_uint(ARES_STR_FROM_ARRAY(maskstr), 128, &mask)) {
         return ARES_EBADSTR;
       }
       if (pat->addr.family == AF_INET && mask > 32) {
@@ -170,7 +171,8 @@ static ares_status_t parse_sort(ares_buf_t *buf, struct apattern *pat)
 
       memset(&maskaddr, 0, sizeof(maskaddr));
       maskaddr.family = AF_INET;
-      if (ares_dns_pton(maskstr, &maskaddr, &addrlen) == NULL) {
+      if (ares_dns_pton(ARES_STR_FROM_ARRAY(maskstr), &maskaddr, &addrlen) ==
+          NULL) {
         return ARES_EBADSTR;
       }
 
@@ -192,13 +194,14 @@ static ares_status_t parse_sort(ares_buf_t *buf, struct apattern *pat)
   return ARES_SUCCESS;
 }
 
-ares_status_t ares_parse_sortlist(struct apattern **sortlist, size_t *nsort,
-                                  const char *str)
+ares_status_t ares_parse_sortlist(struct apattern * ARES_COUNTED_BY(*nsort) *
+                                    sortlist,
+                                  size_t *nsort, const char *str)
 {
-  ares_buf_t   *buf      = NULL;
+  ares_buf_t * ARES_SINGLE   buf      = NULL;
   ares_status_t status   = ARES_SUCCESS;
-  ares_array_t *arr      = NULL;
-  ares_array_t *patterns = NULL;
+  ares_array_t * ARES_SINGLE arr      = NULL;
+  ares_array_t * ARES_SINGLE patterns = NULL;
   size_t        num      = 0;
   size_t        i;
 
@@ -219,7 +222,8 @@ ares_status_t ares_parse_sortlist(struct apattern **sortlist, size_t *nsort,
     return ARES_SUCCESS;
   }
 
-  buf = ares_buf_create_const((const unsigned char *)str, ares_strlen(str));
+  buf = ares_buf_create_const((const unsigned char *)ARES_STR_BOUNDS(str),
+                              ares_strlen(str));
   if (buf == NULL) {
     status = ARES_ENOMEM;
     goto done;
@@ -248,8 +252,8 @@ ares_status_t ares_parse_sortlist(struct apattern **sortlist, size_t *nsort,
 
   num = ares_array_len(arr);
   for (i = 0; i < num; i++) {
-    ares_buf_t    **bufptr = ares_array_at(arr, i);
-    ares_buf_t     *entry  = *bufptr;
+    ares_buf_t ** ARES_SINGLE bufptr = ares_array_at(arr, i);
+    ares_buf_t * ARES_SINGLE  entry  = *bufptr;
 
     struct apattern pat;
 
@@ -272,7 +276,11 @@ ares_status_t ares_parse_sortlist(struct apattern **sortlist, size_t *nsort,
 
   /* No usable entries is an empty sortlist, not an empty allocation */
   if (ares_array_len(patterns) > 0) {
-    *sortlist = ares_array_finish(patterns, nsort);
+    size_t                        cnt  = 0;
+    struct apattern * ARES_SINGLE list = ares_array_finish(patterns, &cnt);
+
+    *sortlist = ARES_SET_BOUNDS(struct apattern *, list, cnt * sizeof(*list));
+    *nsort    = cnt;
     patterns  = NULL;
   }
 
@@ -288,7 +296,7 @@ static ares_status_t config_search(ares_sysconfig_t *sysconfig, const char *str,
                                    ares_bool_t single_domain)
 {
   ares_status_t status;
-  ares_array_t *domains = NULL;
+  ares_array_t * ARES_SINGLE domains = NULL;
 
   /* Tabs separate entries too: LOCALDOMAIN doesn't go through the resolv.conf
    * line handling that converts tabs, and glibc splits it on space or tab. */
@@ -311,8 +319,9 @@ static ares_status_t config_search(ares_sysconfig_t *sysconfig, const char *str,
 
 /* UTF8 is permitted since values such as search domains may contain unicode
  * (IDN) entries, which are converted to their punycode form after parsing */
-static ares_status_t buf_fetch_string(ares_buf_t *buf, char *str,
-                                      size_t str_len)
+static ares_status_t buf_fetch_string(ares_buf_t                     *buf,
+                                      char * ARES_COUNTED_BY(str_len) str,
+                                      size_t                          str_len)
 {
   ares_status_t status;
   ares_buf_tag(buf);
@@ -326,11 +335,12 @@ static ares_status_t buf_fetch_string(ares_buf_t *buf, char *str,
  * an inline comment.  resolv.conf(5) separates values with spaces or tabs.  A
  * tab is not printable so it fails validation, and not every option parser
  * splits on it, so tabs are converted to spaces first. */
-static ares_status_t resolv_fetch_value(ares_buf_t *line, char *value,
+static ares_status_t resolv_fetch_value(ares_buf_t                       *line,
+                                        char * ARES_COUNTED_BY(value_len) value,
                                         size_t value_len)
 {
   ares_status_t status;
-  ares_buf_t   *buf;
+  ares_buf_t * ARES_SINGLE buf;
 
   ares_buf_tag(line);
   if (ares_buf_consume_until_charset(line, (const unsigned char *)"#;", 2,
@@ -362,17 +372,17 @@ static ares_status_t config_lookup(ares_sysconfig_t *sysconfig, ares_buf_t *buf,
                                    const char *separators)
 {
   ares_status_t status;
-  ares_buf_t   *lookupstr  = NULL;
+  ares_buf_t * ARES_SINGLE   lookupstr  = NULL;
   ares_bool_t   seen_bind  = ARES_FALSE;
   ares_bool_t   seen_files = ARES_FALSE;
-  ares_array_t *lookups    = NULL;
+  ares_array_t * ARES_SINGLE lookups    = NULL;
   size_t        num        = 0;
   size_t        i;
   size_t        separators_len = ares_strlen(separators);
 
-  status =
-    ares_buf_split_str_array(buf, (const unsigned char *)separators,
-                             separators_len, ARES_BUF_SPLIT_TRIM, 0, &lookups);
+  status = ares_buf_split_str_array(
+    buf, (const unsigned char *)ARES_STR_BOUNDS(separators), separators_len,
+    ARES_BUF_SPLIT_TRIM, 0, &lookups);
   if (status != ARES_SUCCESS) {
     goto done;
   }
@@ -385,8 +395,8 @@ static ares_status_t config_lookup(ares_sysconfig_t *sysconfig, ares_buf_t *buf,
 
   num = ares_array_len(lookups);
   for (i = 0; i < num; i++) {
-    const char * const *valptr = ares_array_at_const(lookups, i);
-    const char         *value  = *valptr;
+    const char * const * ARES_SINGLE valptr = ares_array_at_const(lookups, i);
+    const char * ARES_NUL_TERMINATED value  = *valptr;
     ares_bool_t        *seen;
     unsigned char       ch;
 
@@ -444,11 +454,11 @@ done:
 static ares_status_t process_option(ares_sysconfig_t *sysconfig,
                                     ares_buf_t       *option)
 {
-  ares_array_t       *kv  = NULL;
+  ares_array_t * ARES_SINGLE       kv  = NULL;
   size_t              num = 0;
-  const char * const *strptr;
-  const char         *key;
-  const char         *val;
+  const char * const * ARES_SINGLE strptr;
+  const char * ARES_NUL_TERMINATED key;
+  const char * ARES_NUL_TERMINATED val;
   unsigned int        valint = 0;
   ares_status_t       status;
 
@@ -517,8 +527,8 @@ done:
 ares_status_t ares_sysconfig_set_options(ares_sysconfig_t *sysconfig,
                                          const char       *str)
 {
-  ares_buf_t   *buf     = NULL;
-  ares_array_t *options = NULL;
+  ares_buf_t * ARES_SINGLE   buf     = NULL;
+  ares_array_t * ARES_SINGLE options = NULL;
   size_t        num;
   size_t        i;
   ares_status_t status;
@@ -530,7 +540,8 @@ ares_status_t ares_sysconfig_set_options(ares_sysconfig_t *sysconfig,
     return ARES_SUCCESS;
   }
 
-  buf = ares_buf_create_const((const unsigned char *)str, ares_strlen(str));
+  buf = ares_buf_create_const((const unsigned char *)ARES_STR_BOUNDS(str),
+                              ares_strlen(str));
   if (buf == NULL) {
     return ARES_ENOMEM;
   }
@@ -543,8 +554,8 @@ ares_status_t ares_sysconfig_set_options(ares_sysconfig_t *sysconfig,
 
   num = ares_array_len(options);
   for (i = 0; i < num; i++) {
-    ares_buf_t **bufptr = ares_array_at(options, i);
-    ares_buf_t  *valbuf = *bufptr;
+    ares_buf_t ** ARES_SINGLE bufptr = ares_array_at(options, i);
+    ares_buf_t * ARES_SINGLE  valbuf = *bufptr;
 
     status = process_option(sysconfig, valbuf);
     /* Out of memory is the only fatal condition */
@@ -563,13 +574,13 @@ done:
 
 ares_status_t ares_init_by_environment(ares_sysconfig_t *sysconfig)
 {
-  const char   *localdomain;
-  const char   *res_options;
+  const char * ARES_NUL_TERMINATED localdomain;
+  const char * ARES_NUL_TERMINATED res_options;
   ares_status_t status;
 
   localdomain = ares_getenv("LOCALDOMAIN");
   if (localdomain) {
-    char *temp = ares_strdup(localdomain);
+    char * ARES_NUL_TERMINATED temp = ares_strdup(localdomain);
     if (temp == NULL) {
       return ARES_ENOMEM; /* LCOV_EXCL_LINE: OutOfMemory */
     }
@@ -688,43 +699,43 @@ ares_status_t ares_sysconfig_parse_resolv_line(const ares_channel_t *channel,
     return (status == ARES_ENOMEM) ? ARES_ENOMEM : ARES_SUCCESS;
   }
 
-  ares_str_trim(value);
+  ares_str_trim(ARES_STR_FROM_ARRAY(value));
   if (*value == 0) {
     return ARES_SUCCESS;
   }
 
   /* At this point we have a string option and a string value, both trimmed
    * of leading and trailing whitespace.  Lets try to evaluate them */
-  if (ares_streq(option, "domain")) {
+  if (ares_streq(ARES_STR_FROM_ARRAY(option), "domain")) {
     /* resolv.conf(5): domain is an obsolete name for search that takes a
      * single entry.  The keywords are mutually exclusive and the last
      * instance of either one wins, as with glibc, musl and the BSDs. */
-    status = config_search(sysconfig, value, ARES_TRUE);
-  } else if (ares_streq(option, "lookup") ||
-             ares_streq(option, "hostresorder")) {
-    ares_buf_t *value_buf =
-      ares_buf_create_const((const unsigned char *)value, ares_strlen(value));
+    status = config_search(sysconfig, ARES_STR_FROM_ARRAY(value), ARES_TRUE);
+  } else if (ares_streq(ARES_STR_FROM_ARRAY(option), "lookup") ||
+             ares_streq(ARES_STR_FROM_ARRAY(option), "hostresorder")) {
+    ares_buf_t * ARES_SINGLE value_buf = ares_buf_create_const(
+      (const unsigned char *)value, ares_strlen(ARES_STR_FROM_ARRAY(value)));
     if (value_buf == NULL) {
       return ARES_ENOMEM; /* LCOV_EXCL_LINE: OutOfMemory */
     }
     status = config_lookup(sysconfig, value_buf, " \t");
     ares_buf_destroy(value_buf);
-  } else if (ares_streq(option, "search")) {
-    status = config_search(sysconfig, value, ARES_FALSE);
-  } else if (ares_streq(option, "nameserver")) {
-    status = ares_sconfig_append_fromstr(channel, &sysconfig->sconfig, value,
-                                         ARES_TRUE);
-  } else if (ares_streq(option, "sortlist")) {
+  } else if (ares_streq(ARES_STR_FROM_ARRAY(option), "search")) {
+    status = config_search(sysconfig, ARES_STR_FROM_ARRAY(value), ARES_FALSE);
+  } else if (ares_streq(ARES_STR_FROM_ARRAY(option), "nameserver")) {
+    status = ares_sconfig_append_fromstr(channel, &sysconfig->sconfig,
+                                         ARES_STR_FROM_ARRAY(value), ARES_TRUE);
+  } else if (ares_streq(ARES_STR_FROM_ARRAY(option), "sortlist")) {
     /* Ignore all failures except ENOMEM.  If the sysadmin set a bad
      * sortlist, just ignore the sortlist, don't cause an inoperable
      * channel */
-    status =
-      ares_parse_sortlist(&sysconfig->sortlist, &sysconfig->nsortlist, value);
+    status = ares_parse_sortlist(&sysconfig->sortlist, &sysconfig->nsortlist,
+                                 ARES_STR_FROM_ARRAY(value));
     if (status != ARES_ENOMEM) {
       status = ARES_SUCCESS;
     }
-  } else if (ares_streq(option, "options")) {
-    status = ares_sysconfig_set_options(sysconfig, value);
+  } else if (ares_streq(ARES_STR_FROM_ARRAY(option), "options")) {
+    status = ares_sysconfig_set_options(sysconfig, ARES_STR_FROM_ARRAY(value));
   }
 
   return status;
@@ -739,9 +750,9 @@ static ares_status_t parse_nsswitch_line(const ares_channel_t *channel,
 {
   char          option[32];
   ares_status_t status = ARES_SUCCESS;
-  ares_array_t *sects  = NULL;
-  ares_buf_t  **bufptr;
-  ares_buf_t   *buf;
+  ares_array_t * ARES_SINGLE sects  = NULL;
+  ares_buf_t ** ARES_SINGLE  bufptr;
+  ares_buf_t * ARES_SINGLE   buf;
 
   (void)channel;
 
@@ -767,7 +778,7 @@ static ares_status_t parse_nsswitch_line(const ares_channel_t *channel,
   }
 
   /* Only support "hosts:" */
-  if (!ares_streq(option, "hosts")) {
+  if (!ares_streq(ARES_STR_FROM_ARRAY(option), "hosts")) {
     goto done;
   }
 
@@ -792,10 +803,10 @@ static ares_status_t parse_svcconf_line(const ares_channel_t *channel,
                                         ares_buf_t           *line)
 {
   char          option[32];
-  ares_buf_t  **bufptr;
-  ares_buf_t   *buf;
+  ares_buf_t ** ARES_SINGLE  bufptr;
+  ares_buf_t * ARES_SINGLE   buf;
   ares_status_t status = ARES_SUCCESS;
-  ares_array_t *sects  = NULL;
+  ares_array_t * ARES_SINGLE sects  = NULL;
 
   (void)channel;
 
@@ -820,7 +831,7 @@ static ares_status_t parse_svcconf_line(const ares_channel_t *channel,
   }
 
   /* Only support "hosts=" */
-  if (!ares_streq(option, "hosts")) {
+  if (!ares_streq(ARES_STR_FROM_ARRAY(option), "hosts")) {
     goto done;
   }
 
@@ -842,7 +853,7 @@ ares_status_t ares_sysconfig_process_buf(const ares_channel_t    *channel,
                                          ares_buf_t              *buf,
                                          ares_sysconfig_line_cb_t cb)
 {
-  ares_array_t *lines = NULL;
+  ares_array_t * ARES_SINGLE lines = NULL;
   size_t        num;
   size_t        i;
   ares_status_t status;
@@ -855,8 +866,8 @@ ares_status_t ares_sysconfig_process_buf(const ares_channel_t    *channel,
 
   num = ares_array_len(lines);
   for (i = 0; i < num; i++) {
-    ares_buf_t **bufptr = ares_array_at(lines, i);
-    ares_buf_t  *line   = *bufptr;
+    ares_buf_t ** ARES_SINGLE bufptr = ares_array_at(lines, i);
+    ares_buf_t * ARES_SINGLE  line   = *bufptr;
 
     status = cb(channel, sysconfig, line);
     if (status != ARES_SUCCESS) {
@@ -882,7 +893,7 @@ static ares_status_t process_config_lines(const ares_channel_t    *channel,
                                           ares_sysconfig_line_cb_t cb)
 {
   ares_status_t status = ARES_SUCCESS;
-  ares_buf_t   *buf    = NULL;
+  ares_buf_t * ARES_SINGLE buf    = NULL;
 
   buf = ares_buf_create();
   if (buf == NULL) {

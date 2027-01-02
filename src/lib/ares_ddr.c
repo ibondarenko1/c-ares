@@ -79,7 +79,8 @@ static ares_bool_t ddr_match(const ares_dns_rr_t *rr, ares_dns_rec_type_t type,
  * for the owner name in ServiceMode and for no service in AliasMode. */
 static const char *ddr_target(const ares_dns_rr_t *rr, const char *root)
 {
-  const char *target = ares_dns_rr_get_str(rr, ARES_RR_SVCB_TARGET);
+  const char * ARES_NUL_TERMINATED target =
+    ares_dns_rr_get_str(rr, ARES_RR_SVCB_TARGET);
   return ares_strlen(target) == 0 || ares_streq(target, ".") ? root : target;
 }
 
@@ -231,7 +232,7 @@ static ares_status_t ddr_service(const ares_dns_record_t *rec,
                                  const struct ares_addr  *addr,
                                  const char *owner, ares_bool_t *usable)
 {
-  const char   *target = ddr_target(rr, owner);
+  const char * ARES_NUL_TERMINATED target = ddr_target(rr, owner);
   ares_bool_t   compatible;
   ares_bool_t   hint;
   ares_status_t status;
@@ -254,8 +255,8 @@ ares_status_t ares_ddr_select(const ares_dns_record_t *rec,
                               unsigned int *ttl, const char **alias)
 {
   const ares_dns_rr_t *rr;
-  const char          *owner    = NULL;
-  const char          *target   = NULL;
+  const char * ARES_NUL_TERMINATED owner    = NULL;
+  const char * ARES_NUL_TERMINATED target   = NULL;
   ares_bool_t          found    = ARES_FALSE;
   unsigned int         minimum  = 0xFFFFFFFF;
   unsigned int         lifetime = 0;

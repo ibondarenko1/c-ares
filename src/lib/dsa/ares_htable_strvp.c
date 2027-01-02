@@ -33,7 +33,7 @@ struct ares_htable_strvp {
 };
 
 typedef struct {
-  char                *key;
+  char * ARES_NUL_TERMINATED key;
   void                *val;
   ares_htable_strvp_t *parent;
 } ares_htable_strvp_bucket_t;
@@ -50,20 +50,21 @@ void ares_htable_strvp_destroy(ares_htable_strvp_t *htable)
 
 static unsigned int hash_func(const void *key, unsigned int seed)
 {
-  const char *arg = key;
-  return ares_htable_hash_FNV1a_casecmp((const unsigned char *)arg,
-                                        ares_strlen(arg), seed);
+  const char * ARES_NUL_TERMINATED arg =
+    ARES_SET_NUL_TERMINATED(const char *, key);
+  return ares_htable_hash_FNV1a_casecmp(
+    (const unsigned char *)ARES_STR_BOUNDS(arg), ares_strlen(arg), seed);
 }
 
 static const void *bucket_key(const void *bucket)
 {
-  const ares_htable_strvp_bucket_t *arg = bucket;
-  return arg->key;
+  const ares_htable_strvp_bucket_t * ARES_SINGLE arg = bucket;
+  return ARES_STR_BOUNDS(arg->key);
 }
 
 static void bucket_free(void *bucket)
 {
-  ares_htable_strvp_bucket_t *arg = bucket;
+  ares_htable_strvp_bucket_t * ARES_SINGLE arg = bucket;
 
   if (arg->parent->free_val) {
     arg->parent->free_val(arg->val);
@@ -74,7 +75,8 @@ static void bucket_free(void *bucket)
 
 static ares_bool_t key_eq(const void *key1, const void *key2)
 {
-  return ares_strcaseeq(key1, key2);
+  return ares_strcaseeq(ARES_SET_NUL_TERMINATED(const char *, key1),
+                        ARES_SET_NUL_TERMINATED(const char *, key2));
 }
 
 ares_htable_strvp_t *
@@ -105,7 +107,7 @@ fail:
 ares_bool_t ares_htable_strvp_insert(ares_htable_strvp_t *htable,
                                      const char *key, void *val)
 {
-  ares_htable_strvp_bucket_t *bucket = NULL;
+  ares_htable_strvp_bucket_t * ARES_SINGLE bucket = NULL;
 
   if (htable == NULL || key == NULL) {
     goto fail;
@@ -140,7 +142,7 @@ fail:
 ares_bool_t ares_htable_strvp_get(const ares_htable_strvp_t *htable,
                                   const char *key, void **val)
 {
-  ares_htable_strvp_bucket_t *bucket = NULL;
+  ares_htable_strvp_bucket_t * ARES_SINGLE bucket = NULL;
 
   if (val) {
     *val = NULL;
@@ -150,7 +152,7 @@ ares_bool_t ares_htable_strvp_get(const ares_htable_strvp_t *htable,
     return ARES_FALSE;
   }
 
-  bucket = ares_htable_get(htable->hash, key);
+  bucket = ares_htable_get(htable->hash, ARES_STR_BOUNDS(key));
   if (bucket == NULL) {
     return ARES_FALSE;
   }
@@ -164,7 +166,7 @@ ares_bool_t ares_htable_strvp_get(const ares_htable_strvp_t *htable,
 void *ares_htable_strvp_get_direct(const ares_htable_strvp_t *htable,
                                    const char                *key)
 {
-  void *val = NULL;
+  void * ARES_SINGLE val = NULL;
   ares_htable_strvp_get(htable, key, &val);
   return val;
 }
@@ -176,19 +178,19 @@ ares_bool_t ares_htable_strvp_remove(ares_htable_strvp_t *htable,
     return ARES_FALSE;
   }
 
-  return ares_htable_remove(htable->hash, key);
+  return ares_htable_remove(htable->hash, ARES_STR_BOUNDS(key));
 }
 
 void *ares_htable_strvp_claim(ares_htable_strvp_t *htable, const char *key)
 {
-  ares_htable_strvp_bucket_t *bucket = NULL;
-  void                       *val;
+  ares_htable_strvp_bucket_t * ARES_SINGLE bucket = NULL;
+  void * ARES_SINGLE                       val;
 
   if (htable == NULL || key == NULL) {
     return NULL;
   }
 
-  bucket = ares_htable_get(htable->hash, key);
+  bucket = ares_htable_get(htable->hash, ARES_STR_BOUNDS(key));
   if (bucket == NULL) {
     return NULL;
   }

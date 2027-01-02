@@ -65,7 +65,7 @@ static ares_status_t ares_iface_ips_enumerate(ares_iface_ips_t *ips,
                                               const char       *name);
 
 typedef struct {
-  char                 *name;
+  char * ARES_NUL_TERMINATED name;
   struct ares_addr      addr;
   unsigned char         netmask;
   unsigned int          ll_scope;
@@ -79,7 +79,7 @@ struct ares_iface_ips {
 
 static void ares_iface_ip_free_cb(void *arg)
 {
-  ares_iface_ip_t *ip = arg;
+  ares_iface_ip_t * ARES_SINGLE ip = arg;
   if (ip == NULL) {
     return;
   }
@@ -143,7 +143,7 @@ static ares_status_t
                      const char *name, const struct ares_addr *addr,
                      unsigned char netmask, unsigned int ll_scope)
 {
-  ares_iface_ip_t *ip;
+  ares_iface_ip_t * ARES_SINGLE ip;
   ares_status_t    status;
 
   if (ips == NULL || name == NULL || addr == NULL) {
@@ -221,7 +221,7 @@ size_t ares_iface_ips_cnt(const ares_iface_ips_t *ips)
 
 const char *ares_iface_ips_get_name(const ares_iface_ips_t *ips, size_t idx)
 {
-  const ares_iface_ip_t *ip;
+  const ares_iface_ip_t * ARES_SINGLE ip;
 
   if (ips == NULL) {
     return NULL;
@@ -238,7 +238,7 @@ const char *ares_iface_ips_get_name(const ares_iface_ips_t *ips, size_t idx)
 const struct ares_addr *ares_iface_ips_get_addr(const ares_iface_ips_t *ips,
                                                 size_t                  idx)
 {
-  const ares_iface_ip_t *ip;
+  const ares_iface_ip_t * ARES_SINGLE ip;
 
   if (ips == NULL) {
     return NULL;
@@ -255,7 +255,7 @@ const struct ares_addr *ares_iface_ips_get_addr(const ares_iface_ips_t *ips,
 ares_iface_ip_flags_t ares_iface_ips_get_flags(const ares_iface_ips_t *ips,
                                                size_t                  idx)
 {
-  const ares_iface_ip_t *ip;
+  const ares_iface_ip_t * ARES_SINGLE ip;
 
   if (ips == NULL) {
     return ARES_IFACE_IP_NONE;
@@ -272,7 +272,7 @@ ares_iface_ip_flags_t ares_iface_ips_get_flags(const ares_iface_ips_t *ips,
 unsigned char ares_iface_ips_get_netmask(const ares_iface_ips_t *ips,
                                          size_t                  idx)
 {
-  const ares_iface_ip_t *ip;
+  const ares_iface_ip_t * ARES_SINGLE ip;
 
   if (ips == NULL) {
     return 0;
@@ -289,7 +289,7 @@ unsigned char ares_iface_ips_get_netmask(const ares_iface_ips_t *ips,
 unsigned int ares_iface_ips_get_ll_scope(const ares_iface_ips_t *ips,
                                          size_t                  idx)
 {
-  const ares_iface_ip_t *ip;
+  const ares_iface_ip_t * ARES_SINGLE ip;
 
   if (ips == NULL) {
     return 0;
@@ -465,7 +465,9 @@ done:
 
 #elif defined(HAVE_GETIFADDRS)
 
-static unsigned char count_addr_bits(const unsigned char *addr, size_t addr_len)
+static unsigned char
+  count_addr_bits(const unsigned char * ARES_COUNTED_BY(addr_len) addr,
+                  size_t                                          addr_len)
 {
   size_t        i;
   unsigned char count = 0;
@@ -479,8 +481,8 @@ static unsigned char count_addr_bits(const unsigned char *addr, size_t addr_len)
 static ares_status_t ares_iface_ips_enumerate(ares_iface_ips_t *ips,
                                               const char       *name)
 {
-  struct ifaddrs *ifap   = NULL;
-  struct ifaddrs *ifa    = NULL;
+  struct ifaddrs * ARES_SINGLE       ifap   = NULL;
+  const struct ifaddrs * ARES_SINGLE ifa    = NULL;
   ares_status_t   status = ARES_SUCCESS;
 
   if (getifaddrs(&ifap) != 0) {
@@ -488,11 +490,14 @@ static ares_status_t ares_iface_ips_enumerate(ares_iface_ips_t *ips,
     goto done;
   }
 
-  for (ifa = ifap; ifa != NULL; ifa = ifa->ifa_next) {
+  for (ifa = ifap; ifa != NULL;
+       ifa = ARES_SET_SINGLE(const struct ifaddrs *, ifa->ifa_next)) {
     ares_iface_ip_flags_t addrflag = ARES_IFACE_IP_NONE;
     struct ares_addr      addr;
     unsigned char         netmask  = 0;
     unsigned int          ll_scope = 0;
+    const char * ARES_NUL_TERMINATED ifa_name =
+      ARES_SET_NUL_TERMINATED(const char *, ifa->ifa_name);
 
     if (ifa->ifa_addr == NULL) {
       continue;
@@ -507,20 +512,21 @@ static ares_status_t ares_iface_ips_enumerate(ares_iface_ips_t *ips,
     }
 
     if (ifa->ifa_addr->sa_family == AF_INET) {
-      const struct sockaddr_in *sockaddr_in =
-        (const struct sockaddr_in *)((void *)ifa->ifa_addr);
+      const struct sockaddr_in * ARES_SINGLE sockaddr_in =
+        ARES_SET_SINGLE(const struct sockaddr_in *, (void *)ifa->ifa_addr);
       addr.family = AF_INET;
       memcpy(&addr.addr.addr4, &sockaddr_in->sin_addr, sizeof(addr.addr.addr4));
       /* netmask */
       if (ifa->ifa_netmask != NULL) {
-        sockaddr_in = (struct sockaddr_in *)((void *)ifa->ifa_netmask);
+        sockaddr_in =
+          ARES_SET_SINGLE(const struct sockaddr_in *, (void *)ifa->ifa_netmask);
         netmask     = count_addr_bits((const void *)&sockaddr_in->sin_addr, 4);
       } else {
         netmask = 32;
       }
     } else if (ifa->ifa_addr->sa_family == AF_INET6) {
-      const struct sockaddr_in6 *sockaddr_in6 =
-        (const struct sockaddr_in6 *)((void *)ifa->ifa_addr);
+      const struct sockaddr_in6 * ARES_SINGLE sockaddr_in6 =
+        ARES_SET_SINGLE(const struct sockaddr_in6 *, (void *)ifa->ifa_addr);
       addr.family = AF_INET6;
       memcpy(&addr.addr.addr6, &sockaddr_in6->sin6_addr,
              sizeof(addr.addr.addr6));
@@ -529,7 +535,8 @@ static ares_status_t ares_iface_ips_enumerate(ares_iface_ips_t *ips,
 #  endif
       /* netmask */
       if (ifa->ifa_netmask != NULL) {
-        sockaddr_in6 = (struct sockaddr_in6 *)((void *)ifa->ifa_netmask);
+        sockaddr_in6 = ARES_SET_SINGLE(const struct sockaddr_in6 *,
+                                       (void *)ifa->ifa_netmask);
         netmask = count_addr_bits((const void *)&sockaddr_in6->sin6_addr, 16);
       } else {
         netmask = 128;
@@ -540,12 +547,12 @@ static ares_status_t ares_iface_ips_enumerate(ares_iface_ips_t *ips,
     }
 
     /* Name mismatch */
-    if (name != NULL && !ares_strcaseeq(ifa->ifa_name, name)) {
+    if (name != NULL && !ares_strcaseeq(ifa_name, name)) {
       continue;
     }
 
-    status = ares_iface_ips_add(ips, addrflag, ifa->ifa_name, &addr, netmask,
-                                ll_scope);
+    status =
+      ares_iface_ips_add(ips, addrflag, ifa_name, &addr, netmask, ll_scope);
     if (status != ARES_SUCCESS) {
       goto done;
     }
@@ -605,14 +612,15 @@ done:
 #endif
 }
 
-const char *ares_os_if_indextoname(unsigned int index, char *name,
-                                   size_t name_len)
+const char *ares_os_if_indextoname(unsigned int                     index,
+                                   char * ARES_COUNTED_BY(name_len) name,
+                                   size_t                           name_len)
 {
 #ifdef HAVE_IF_INDEXTONAME
   if (name_len < IF_NAMESIZE) {
     return NULL;
   }
-  return if_indextoname(index, name);
+  return ARES_SET_NUL_TERMINATED(const char *, if_indextoname(index, name));
 #else
   ares_status_t     status;
   ares_iface_ips_t *ips = NULL;

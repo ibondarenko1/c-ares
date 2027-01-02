@@ -47,7 +47,7 @@ struct ares_qcache {
 typedef struct {
   /*! Cache this entry is counted in, NULL until it has been counted */
   ares_qcache_t     *qcache;
-  char              *key;
+  char * ARES_NUL_TERMINATED key;
   /*! Response in wire format.  A parsed record takes many times the memory of
    *  the message it came from (every record holds its own expanded copy of
    *  each name), and is of no use here: each hit is handed a private copy. */
@@ -62,9 +62,9 @@ typedef struct {
   ares_llist_node_t *lru_node;
 } ares_qcache_entry_t;
 
-char *ares_qcache_calc_key(const ares_dns_record_t *dnsrec)
+char * ARES_NUL_TERMINATED ares_qcache_calc_key(const ares_dns_record_t *dnsrec)
 {
-  ares_buf_t      *buf = ares_buf_create();
+  ares_buf_t * ARES_SINGLE buf = ares_buf_create();
   size_t           i;
   ares_status_t    status;
   ares_dns_flags_t flags;
@@ -161,7 +161,7 @@ char *ares_qcache_calc_key(const ares_dns_record_t *dnsrec)
        * the TC bit (RFC 2181 section 9), so two sizes can produce answers
        * that differ outside the answer section; that is accepted here. */
       for (j = 0; j < opt_cnt; j++) {
-        const unsigned char *val     = NULL;
+        const unsigned char * ARES_SINGLE val     = NULL;
         size_t               val_len = 0;
         unsigned short       optid =
           ares_dns_rr_get_opt(opt, ARES_RR_OPT_OPTIONS, j, &val, &val_len);
@@ -187,7 +187,8 @@ char *ares_qcache_calc_key(const ares_dns_record_t *dnsrec)
           goto fail; /* LCOV_EXCL_LINE: OutOfMemory */
         }
         if (val != NULL) {
-          status = ares_buf_append_hexbytes(buf, val, val_len);
+          status = ares_buf_append_hexbytes(
+            buf, ARES_SET_BOUNDS(const unsigned char *, val, val_len), val_len);
           if (status != ARES_SUCCESS) {
             goto fail; /* LCOV_EXCL_LINE: OutOfMemory */
           }
@@ -207,7 +208,7 @@ char *ares_qcache_calc_key(const ares_dns_record_t *dnsrec)
   }
 
   for (i = 0; i < ares_dns_record_query_cnt(dnsrec); i++) {
-    const char         *name;
+    const char * ARES_NUL_TERMINATED name;
     size_t              name_len;
     ares_dns_rec_type_t qtype;
     ares_dns_class_t    qclass;
@@ -278,7 +279,8 @@ char *ares_qcache_calc_key(const ares_dns_record_t *dnsrec)
     }
 
     if (name_len > 0) {
-      status = ares_buf_append(buf, (const unsigned char *)name, name_len);
+      status = ares_buf_append(
+        buf, (const unsigned char *)ARES_STR_BOUNDS(name), name_len);
       if (status != ARES_SUCCESS) {
         goto fail; /* LCOV_EXCL_LINE: OutOfMemory */
       }
@@ -306,7 +308,7 @@ static size_t ares_qcache_entry_size(const ares_qcache_entry_t *entry)
 static void ares_qcache_remove_node(ares_qcache_t     *cache,
                                     ares_slist_node_t *node)
 {
-  const ares_qcache_entry_t *entry = ares_slist_node_val(node);
+  const ares_qcache_entry_t * ARES_SINGLE entry = ares_slist_node_val(node);
 
   ares_htable_strvp_remove(cache->cache, entry->key);
   ares_slist_node_destroy(node);
@@ -317,7 +319,7 @@ static void ares_qcache_remove_node(ares_qcache_t     *cache,
  *  it, so names with a long TTL could keep all others out of the cache. */
 static void ares_qcache_make_room(ares_qcache_t *cache, size_t size)
 {
-  const ares_qcache_entry_t *entry;
+  const ares_qcache_entry_t * ARES_SINGLE entry;
 
   while (cache->bytes > ARES_QCACHE_MAX_BYTES - size &&
          (entry = ares_llist_first_val(cache->lru)) != NULL) {
@@ -327,14 +329,14 @@ static void ares_qcache_make_room(ares_qcache_t *cache, size_t size)
 
 static void ares_qcache_expire(ares_qcache_t *cache, const ares_timeval_t *now)
 {
-  ares_slist_node_t *node;
+  ares_slist_node_t * ARES_SINGLE node;
 
   if (cache == NULL) {
     return;
   }
 
   while ((node = ares_slist_node_first(cache->expire)) != NULL) {
-    const ares_qcache_entry_t *entry = ares_slist_node_val(node);
+    const ares_qcache_entry_t * ARES_SINGLE entry = ares_slist_node_val(node);
 
     /* If now is NULL, we're flushing everything, so don't break */
     if (now != NULL && entry->expire_ts > now->sec) {
@@ -364,8 +366,8 @@ void ares_qcache_destroy(ares_qcache_t *cache)
 
 static int ares_qcache_entry_sort_cb(const void *arg1, const void *arg2)
 {
-  const ares_qcache_entry_t *entry1 = arg1;
-  const ares_qcache_entry_t *entry2 = arg2;
+  const ares_qcache_entry_t * ARES_SINGLE entry1 = arg1;
+  const ares_qcache_entry_t * ARES_SINGLE entry2 = arg2;
 
   if (entry1->expire_ts > entry2->expire_ts) {
     return 1;
@@ -380,7 +382,7 @@ static int ares_qcache_entry_sort_cb(const void *arg1, const void *arg2)
 
 static void ares_qcache_entry_destroy_cb(void *arg)
 {
-  ares_qcache_entry_t *entry = arg;
+  ares_qcache_entry_t * ARES_SINGLE entry = arg;
   if (entry == NULL) {
     return; /* LCOV_EXCL_LINE: DefensiveCoding */
   }
@@ -613,7 +615,7 @@ static ares_status_t ares_qcache_insert_int(ares_qcache_t           *qcache,
    * would linger unreachable until its TTL ran out and then evict this one
    * from the hashtable by key. */
   {
-    ares_qcache_entry_t *old_entry =
+    ares_qcache_entry_t * ARES_SINGLE old_entry =
       ares_htable_strvp_get_direct(qcache->cache, entry->key);
 
     if (old_entry != NULL) {
@@ -664,7 +666,7 @@ ares_status_t ares_qcache_fetch(ares_channel_t       *channel,
                                 const ares_timeval_t *now, const char *key,
                                 ares_dns_record_t **dnsrec_resp)
 {
-  ares_qcache_entry_t *entry;
+  ares_qcache_entry_t * ARES_SINGLE entry;
   ares_status_t        status = ARES_SUCCESS;
 
   if (channel == NULL || key == NULL || dnsrec_resp == NULL) {

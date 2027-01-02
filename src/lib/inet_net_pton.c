@@ -255,7 +255,7 @@ static int ares_inet_pton6(const char *src, unsigned char *dst)
   unsigned char *tp;
   unsigned char *endp;
   unsigned char *colonp;
-  const char    *curtok;
+  const char * ARES_NUL_TERMINATED curtok;
   int            ch;
   int            saw_xdigit;
   int            count_xdigit;
@@ -361,7 +361,7 @@ static int ares_inet_net_pton_ipv6(const char *src, unsigned char *dst,
   size_t               bits;
   size_t               bytes;
   char                 buf[INET6_ADDRSTRLEN + sizeof("/128")];
-  char                *sep;
+  char * ARES_NUL_TERMINATED sep;
 
   if (ares_strlen(src) >= sizeof buf) {
     SET_SOCKERRNO(EMSGSIZE);

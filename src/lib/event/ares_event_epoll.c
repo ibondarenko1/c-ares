@@ -41,7 +41,7 @@ typedef struct {
 
 static void ares_evsys_epoll_destroy(ares_event_thread_t *e)
 {
-  ares_evsys_epoll_t *ep = NULL;
+  ares_evsys_epoll_t * ARES_SINGLE ep = NULL;
 
   if (e == NULL) {
     return; /* LCOV_EXCL_LINE: DefensiveCoding */
@@ -89,7 +89,7 @@ static ares_bool_t ares_evsys_epoll_init(ares_event_thread_t *e)
 static ares_bool_t ares_evsys_epoll_event_add(ares_event_t *event)
 {
   const ares_event_thread_t *e  = event->e;
-  const ares_evsys_epoll_t  *ep = e->ev_sys_data;
+  const ares_evsys_epoll_t * ARES_SINGLE ep = e->ev_sys_data;
   struct epoll_event         epev;
 
   memset(&epev, 0, sizeof(epev));
@@ -113,7 +113,7 @@ static ares_bool_t ares_evsys_epoll_event_add(ares_event_t *event)
 static void ares_evsys_epoll_event_del(ares_event_t *event)
 {
   const ares_event_thread_t *e  = event->e;
-  const ares_evsys_epoll_t  *ep = e->ev_sys_data;
+  const ares_evsys_epoll_t * ARES_SINGLE ep = e->ev_sys_data;
   struct epoll_event         epev;
 
   memset(&epev, 0, sizeof(epev));
@@ -125,7 +125,7 @@ static void ares_evsys_epoll_event_mod(ares_event_t      *event,
                                        ares_event_flags_t new_flags)
 {
   const ares_event_thread_t *e  = event->e;
-  const ares_evsys_epoll_t  *ep = e->ev_sys_data;
+  const ares_evsys_epoll_t * ARES_SINGLE ep = e->ev_sys_data;
   struct epoll_event         epev;
 
   memset(&epev, 0, sizeof(epev));
@@ -146,7 +146,7 @@ static size_t ares_evsys_epoll_wait(ares_event_thread_t *e,
 {
   struct epoll_event        events[8];
   size_t                    nevents = sizeof(events) / sizeof(*events);
-  const ares_evsys_epoll_t *ep      = e->ev_sys_data;
+  const ares_evsys_epoll_t * ARES_SINGLE ep = e->ev_sys_data;
   int                       rv;
   size_t                    i;
   size_t                    cnt = 0;
@@ -165,7 +165,7 @@ static size_t ares_evsys_epoll_wait(ares_event_thread_t *e,
 
   for (i = 0; i < nevents; i++) {
     const struct epoll_event *epev = ARES_UNSAFE_BUFFERS(&events[i]);
-    ares_event_t             *ev;
+    ares_event_t * ARES_SINGLE ev;
     ares_event_flags_t        flags = 0;
 
     ev = ares_htable_asvp_get_direct(e->ev_sock_handles,

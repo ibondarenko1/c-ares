@@ -110,7 +110,7 @@ static ares_pipeevent_t *ares_pipeevent_init(void)
 
 static void ares_pipeevent_signal(const ares_event_t *e)
 {
-  const ares_pipeevent_t *p;
+  const ares_pipeevent_t * ARES_SINGLE p;
 
   if (e == NULL || e->data == NULL) {
     return; /* LCOV_EXCL_LINE: DefensiveCoding */
@@ -130,7 +130,7 @@ static void ares_pipeevent_cb(ares_event_thread_t *e, ares_socket_t fd,
                               void *data, ares_event_flags_t flags)
 {
   unsigned char           buf[32];
-  const ares_pipeevent_t *p = NULL;
+  const ares_pipeevent_t * ARES_SINGLE p = NULL;
 
   (void)e;
   (void)fd;
@@ -149,7 +149,7 @@ static void ares_pipeevent_cb(ares_event_thread_t *e, ares_socket_t fd,
 
 ares_event_t *ares_pipeevent_create(ares_event_thread_t *e)
 {
-  ares_event_t     *event = NULL;
+  ares_event_t * ARES_SINGLE event = NULL;
   ares_pipeevent_t *p     = NULL;
   ares_status_t     status;
 

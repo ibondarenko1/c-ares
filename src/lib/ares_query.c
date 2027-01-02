@@ -40,7 +40,7 @@ static void ares_query_dnsrec_cb(void *arg, ares_status_t status,
                                  size_t                   timeouts,
                                  const ares_dns_record_t *dnsrec)
 {
-  ares_query_dnsrec_arg_t *qquery = arg;
+  ares_query_dnsrec_arg_t * ARES_SINGLE qquery = arg;
 
   if (status != ARES_SUCCESS) {
     qquery->callback(qquery->arg, status, timeouts, dnsrec);
@@ -65,7 +65,7 @@ ares_status_t ares_query_nolock(ares_channel_t *channel, const char *name,
                                 unsigned short *qid)
 {
   ares_status_t            status;
-  ares_dns_record_t       *dnsrec = NULL;
+  ares_dns_record_t * ARES_SINGLE dnsrec = NULL;
   ares_dns_flags_t         flags  = 0;
   ares_query_dnsrec_arg_t *qquery = NULL;
 
@@ -141,7 +141,7 @@ ares_status_t ares_query_dnsrec(ares_channel_t *channel, const char *name,
 void ares_query(ares_channel_t *channel, const char *name, int dnsclass,
                 int type, ares_callback callback, void *arg)
 {
-  void *carg = NULL;
+  void * ARES_SINGLE carg = NULL;
 
   if (channel == NULL) {
     return;

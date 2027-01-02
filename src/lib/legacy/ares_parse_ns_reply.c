@@ -42,10 +42,10 @@ int ares_parse_ns_reply(const unsigned char *abuf, int alen_int,
   ares_status_t      status;
   size_t             alen;
   struct hostent    *hostent  = NULL;
-  const char        *hostname = NULL;
-  ares_dns_record_t *dnsrec   = NULL;
-  ares_array_t      *aliases  = NULL;
-  char              *alias    = NULL;
+  const char * ARES_NUL_TERMINATED hostname = NULL;
+  ares_dns_record_t * ARES_SINGLE  dnsrec   = NULL;
+  ares_array_t * ARES_SINGLE       aliases  = NULL;
+  char * ARES_NUL_TERMINATED       alias    = NULL;
   size_t             naliases = 0;
   size_t             i;
   size_t             ancount;

@@ -52,11 +52,11 @@ static ares_status_t process_read(ares_channel_t       *channel,
                                   const ares_timeval_t *now);
 static ares_status_t process_timeouts(ares_channel_t       *channel,
                                       const ares_timeval_t *now);
-static ares_status_t process_answer(ares_channel_t      *channel,
-                                    const unsigned char *abuf, size_t alen,
-                                    ares_conn_t          *conn,
-                                    const ares_timeval_t *now,
-                                    ares_array_t        **requeue);
+static ares_status_t
+  process_answer(ares_channel_t                             *channel,
+                 const unsigned char * ARES_COUNTED_BY(alen) abuf, size_t alen,
+                 ares_conn_t *conn, const ares_timeval_t *now,
+                 ares_array_t **requeue);
 static void handle_conn_error(ares_conn_t *conn, ares_bool_t critical_failure,
                               ares_status_t failure_status);
 static ares_bool_t same_questions(const ares_query_t      *query,
@@ -83,14 +83,14 @@ static void ares_query_remove_from_conn(ares_query_t *query)
 /*! A queued server-state notification.  Holds the formatted address rather
  *  than the server, so it stays valid however the server list changes. */
 typedef struct {
-  char       *server_string;
+  char * ARES_NUL_TERMINATED server_string;
   ares_bool_t success;
   int         flags;
 } ares_server_state_msg_t;
 
 static void ares_server_state_msg_free(void *arg)
 {
-  ares_server_state_msg_t *msg = arg;
+  ares_server_state_msg_t * ARES_SINGLE msg = arg;
   if (msg == NULL) {
     return; /* LCOV_EXCL_LINE: DefensiveCoding */
   }
@@ -102,9 +102,9 @@ static void invoke_server_state_cb(const ares_server_t *server,
                                    ares_bool_t success, int flags)
 {
   ares_channel_t         *channel = server->channel;
-  ares_buf_t             *buf;
+  ares_buf_t * ARES_SINGLE   buf;
   ares_status_t           status;
-  char                   *server_string;
+  char * ARES_NUL_TERMINATED server_string;
   ares_server_state_msg_t msg;
 
   /* Queued below and delivered by the outermost ares_deferred_cb_leave(), as
@@ -188,7 +188,7 @@ void ares_server_state_dispatch(ares_channel_t *channel)
 static void server_increment_failures(ares_server_t *server,
                                       ares_bool_t    used_tcp)
 {
-  ares_slist_node_t    *node;
+  ares_slist_node_t * ARES_SINGLE node;
   const ares_channel_t *channel = server->channel;
   ares_timeval_t        next_retry_time;
 
@@ -228,7 +228,7 @@ static void server_increment_failures(ares_server_t *server,
 
 static void server_set_good(ares_server_t *server, ares_bool_t used_tcp)
 {
-  ares_slist_node_t    *node;
+  ares_slist_node_t * ARES_SINGLE node;
   const ares_channel_t *channel = server->channel;
 
   node = ares_slist_node_find(channel->servers, server);
@@ -271,9 +271,10 @@ ares_bool_t ares_timedout(const ares_timeval_t *now,
            : ARES_FALSE;
 }
 
-ares_status_t ares_process_fds_nolock(ares_channel_t         *channel,
-                                      const ares_fd_events_t *events,
-                                      size_t nevents, unsigned int flags)
+ares_status_t ares_process_fds_nolock(
+  ares_channel_t                                   *channel,
+  const ares_fd_events_t * ARES_COUNTED_BY(nevents) events, size_t nevents,
+  unsigned int flags)
 {
   ares_timeval_t now;
   size_t         i;
@@ -353,7 +354,11 @@ ares_status_t ares_process_fds(ares_channel_t         *channel,
   }
 
   ares_channel_lock(channel);
-  status = ares_process_fds_nolock(channel, events, nevents, flags);
+  status =
+    ares_process_fds_nolock(channel,
+                            ARES_SET_BOUNDS(const ares_fd_events_t *, events,
+                                            nevents * sizeof(*events)),
+                            nevents, flags);
   ares_channel_unlock(channel);
   return status;
 }
@@ -395,12 +400,15 @@ void ares_process_fd(ares_channel_t *channel, ares_socket_t read_fd,
  * connections the channel knows about and check each one against the fd_sets.
  * Returns the events to process; NULL with *nevents set to 0 if there are none
  * or on allocation failure. */
-static ares_fd_events_t *channel_fd_events(const ares_channel_t *channel,
-                                           fd_set *read_fds, fd_set *write_fds,
-                                           size_t *nevents)
+static ares_fd_events_t * ARES_COUNTED_BY(*nevents)
+channel_fd_events(const ares_channel_t *channel, fd_set *read_fds,
+                  fd_set *write_fds, size_t *nevents)
 {
-  ares_slist_node_t *snode;
-  ares_array_t      *arr = ares_array_create(sizeof(ares_fd_events_t), NULL);
+  ares_slist_node_t * ARES_SINGLE snode;
+  ares_array_t * ARES_SINGLE      arr =
+    ares_array_create(sizeof(ares_fd_events_t), NULL);
+  void * ARES_SINGLE events;
+  size_t             cnt = 0;
 
   *nevents = 0;
 
@@ -410,14 +418,14 @@ static ares_fd_events_t *channel_fd_events(const ares_channel_t *channel,
 
   for (snode = ares_slist_node_first(channel->servers); snode != NULL;
        snode = ares_slist_node_next(snode)) {
-    ares_server_t     *server = ares_slist_node_val(snode);
-    ares_llist_node_t *node;
+    ares_server_t * ARES_SINGLE     server = ares_slist_node_val(snode);
+    ares_llist_node_t * ARES_SINGLE node;
 
     for (node = ares_llist_node_first(server->connections); node != NULL;
          node = ares_llist_node_next(node)) {
-      const ares_conn_t *conn  = ares_llist_node_val(node);
+      const ares_conn_t * ARES_SINGLE conn  = ares_llist_node_val(node);
       unsigned int       flags = 0;
-      ares_fd_events_t  *event;
+      ares_fd_events_t * ARES_SINGLE  event;
 
       if (conn->fd == ARES_SOCKET_BAD) {
         continue;
@@ -448,7 +456,10 @@ static ares_fd_events_t *channel_fd_events(const ares_channel_t *channel,
     }
   }
 
-  return ares_array_finish(arr, nevents);
+  events   = ares_array_finish(arr, &cnt);
+  *nevents = cnt;
+  return ARES_SET_BOUNDS(ares_fd_events_t *, events,
+                         cnt * sizeof(ares_fd_events_t));
 }
 
 /* Something interesting happened on the wire, or there was a timeout.
@@ -498,7 +509,7 @@ static ares_status_t process_write(ares_channel_t *channel,
 
 void ares_process_pending_write(ares_channel_t *channel)
 {
-  ares_slist_node_t *node;
+  ares_slist_node_t * ARES_SINGLE node;
 
   if (channel == NULL) {
     return;
@@ -521,16 +532,16 @@ void ares_process_pending_write(ares_channel_t *channel)
 
   node = ares_slist_node_first(channel->servers);
   while (node != NULL) {
-    ares_server_t     *server     = ares_slist_node_val(node);
+    ares_server_t * ARES_SINGLE     server     = ares_slist_node_val(node);
     size_t             generation = channel->servers_generation;
     ares_status_t      status     = ARES_SUCCESS;
-    ares_llist_node_t *cnode;
+    ares_llist_node_t * ARES_SINGLE cnode;
 
     /* Every TCP connection, not only server->tcp_conn: one retired by
      * ares_reinit_after_restore() can still hold buffered queries. */
     for (cnode = ares_llist_node_first(server->connections); cnode != NULL;
          cnode = ares_llist_node_next(cnode)) {
-      ares_conn_t *conn = ares_llist_node_val(cnode);
+      ares_conn_t * ARES_SINGLE conn = ares_llist_node_val(cnode);
 
       if (!(conn->flags & ARES_CONN_FLAG_TCP)) {
         continue;
@@ -748,7 +759,7 @@ static ares_status_t ares_append_endqueue(ares_array_t     **requeue,
 static ares_bool_t ares_query_is_live(const ares_channel_t *channel,
                                       unsigned short qid, size_t serial)
 {
-  const ares_query_t *query =
+  const ares_query_t * ARES_SINGLE query =
     ares_htable_szvp_get_direct(channel->queries_by_qid, qid);
 
   if (query == NULL || query->serial != serial) {
@@ -769,7 +780,7 @@ static ares_bool_t ares_query_is_live(const ares_channel_t *channel,
 ares_bool_t ares_server_in_channel(const ares_channel_t *channel,
                                    const ares_server_t  *server)
 {
-  ares_slist_node_t *node;
+  ares_slist_node_t * ARES_SINGLE node;
 
   if (server == NULL) {
     return ARES_FALSE;
@@ -810,7 +821,7 @@ static ares_status_t ares_flush_requeue(ares_channel_t       *channel,
   }
 
   while (*requeue != NULL && ares_array_len(*requeue) > 0) {
-    ares_query_t  *query;
+    ares_query_t * ARES_SINGLE query;
     ares_requeue_t entry;
     ares_status_t  internal_status;
 
@@ -887,12 +898,12 @@ static ares_status_t ares_flush_requeue(ares_channel_t       *channel,
  * socket per query in flight. */
 static ares_bool_t ares_udp_can_retire(const ares_server_t *server)
 {
-  ares_llist_node_t *node;
+  ares_llist_node_t * ARES_SINGLE node;
   size_t             retired = 0;
 
   for (node = ares_llist_node_first(server->connections); node != NULL;
        node = ares_llist_node_next(node)) {
-    const ares_conn_t *conn = ares_llist_node_val(node);
+    const ares_conn_t * ARES_SINGLE conn = ares_llist_node_val(node);
 
     if (conn->flags & ARES_CONN_FLAG_TCP ||
         !(conn->flags & ARES_CONN_FLAG_NONEW)) {
@@ -931,7 +942,7 @@ static void udp_count_datagram(ares_conn_t *conn)
 static ares_bool_t udp_query_id_matches(ares_conn_t *conn, size_t msg_len)
 {
   const ares_channel_t *channel = conn->server->channel;
-  const ares_query_t   *query;
+  const ares_query_t * ARES_SINGLE query;
   unsigned short        id = 0;
 
   /* Too short to hold an id, and what follows is the next datagram */
@@ -952,7 +963,7 @@ static ares_status_t read_answers(ares_conn_t *conn, const ares_timeval_t *now)
 {
   ares_status_t   status;
   ares_channel_t *channel = conn->server->channel;
-  ares_array_t   *requeue = NULL;
+  ares_array_t * ARES_SINGLE requeue = NULL;
 
   /* Process all queued answers */
   while (1) {
@@ -1138,15 +1149,15 @@ static ares_status_t process_read(ares_channel_t       *channel,
 static ares_status_t process_timeouts(ares_channel_t       *channel,
                                       const ares_timeval_t *now)
 {
-  ares_slist_node_t *node;
+  ares_slist_node_t * ARES_SINGLE node;
   ares_status_t      status  = ARES_SUCCESS;
-  ares_array_t      *requeue = NULL;
+  ares_array_t * ARES_SINGLE      requeue = NULL;
 
   /* Just keep popping off the first as this list will re-sort as things come
    * and go.  We don't want to try to rely on 'next' as some operation might
    * cause a cleanup of that pointer and would become invalid */
   while ((node = ares_slist_node_first(channel->queries_by_timeout)) != NULL) {
-    ares_query_t *query = ares_slist_node_val(node);
+    ares_query_t * ARES_SINGLE query = ares_slist_node_val(node);
     ares_conn_t  *conn;
 
     /* Since this is sorted, as soon as we hit a query that isn't timed out,
@@ -1277,14 +1288,14 @@ static ares_bool_t issue_might_be_edns(const ares_dns_record_t *req,
  * does not parse cannot be checked, so drop it.  Anything else cannot be
  * attributed to a query and is dropped like an unknown query id: tearing the
  * connection down instead would end every other query in flight on it. */
-static ares_status_t process_unparsable_udp(ares_channel_t      *channel,
-                                            const unsigned char *abuf,
-                                            size_t alen, ares_conn_t *conn,
-                                            const ares_timeval_t *now,
-                                            ares_array_t        **requeue)
+static ares_status_t
+  process_unparsable_udp(ares_channel_t                             *channel,
+                         const unsigned char * ARES_COUNTED_BY(alen) abuf,
+                         size_t alen, ares_conn_t *conn,
+                         const ares_timeval_t *now, ares_array_t **requeue)
 {
-  ares_dns_record_t *qrec = NULL;
-  ares_query_t      *query;
+  ares_dns_record_t * ARES_SINGLE qrec = NULL;
+  ares_query_t * ARES_SINGLE      query;
   ares_status_t      status;
 
   status = ares_dns_parse_question(abuf, alen, &qrec);
@@ -1336,17 +1347,17 @@ done:
 /* Handle an answer from a server. This must NEVER cleanup the
  * server connection! Return something other than ARES_SUCCESS to cause
  * the connection to be terminated after this call. */
-static ares_status_t process_answer(ares_channel_t      *channel,
-                                    const unsigned char *abuf, size_t alen,
-                                    ares_conn_t          *conn,
-                                    const ares_timeval_t *now,
-                                    ares_array_t        **requeue)
+static ares_status_t
+  process_answer(ares_channel_t                             *channel,
+                 const unsigned char * ARES_COUNTED_BY(alen) abuf, size_t alen,
+                 ares_conn_t *conn, const ares_timeval_t *now,
+                 ares_array_t **requeue)
 {
-  ares_query_t      *query;
+  ares_query_t * ARES_SINGLE      query;
   /* Cache these as once ares_send_query() gets called, it may end up
    * invalidating the connection all-together */
   ares_server_t     *server  = conn->server;
-  ares_dns_record_t *rdnsrec = NULL;
+  ares_dns_record_t * ARES_SINGLE rdnsrec = NULL;
   ares_status_t      status;
   ares_bool_t        is_cached = ARES_FALSE;
 
@@ -1575,8 +1586,9 @@ static void handle_conn_error(ares_conn_t *conn, ares_bool_t critical_failure,
  *  section 5.1). */
 static size_t ares_usable_servers(const ares_channel_t *channel)
 {
-  ares_slist_node_t   *node;
-  const ares_server_t *first = ares_slist_first_val(channel->servers);
+  ares_slist_node_t * ARES_SINGLE   node;
+  const ares_server_t * ARES_SINGLE first =
+    ares_slist_first_val(channel->servers);
   size_t               cnt   = 0;
 
   if (channel->flags & ARES_FLAG_DNS_ALLOW_DOWNGRADE) {
@@ -1585,7 +1597,7 @@ static size_t ares_usable_servers(const ares_channel_t *channel)
 
   for (node = ares_slist_node_first(channel->servers); node != NULL;
        node = ares_slist_node_next(node)) {
-    const ares_server_t *server = ares_slist_node_val(node);
+    const ares_server_t * ARES_SINGLE server = ares_slist_node_val(node);
 
     if (ares_tls_tier(&server->tls) != ares_tls_tier(&first->tls)) {
       break;
@@ -1646,13 +1658,14 @@ ares_status_t ares_requeue_query(ares_query_t *query, const ares_timeval_t *now,
  *  good servers. */
 static size_t count_highest_prio_servers(const ares_channel_t *channel)
 {
-  ares_slist_node_t   *node;
-  const ares_server_t *first = ares_slist_first_val(channel->servers);
+  ares_slist_node_t * ARES_SINGLE   node;
+  const ares_server_t * ARES_SINGLE first =
+    ares_slist_first_val(channel->servers);
   size_t               cnt   = 0;
 
   for (node = ares_slist_node_first(channel->servers); node != NULL;
        node = ares_slist_node_next(node)) {
-    const ares_server_t *server = ares_slist_node_val(node);
+    const ares_server_t * ARES_SINGLE server = ares_slist_node_val(node);
 
     if (first->consec_failures != server->consec_failures ||
         ares_tls_tier(&first->tls) != ares_tls_tier(&server->tls)) {
@@ -1673,7 +1686,7 @@ static ares_server_t *ares_random_server(ares_channel_t *channel)
   unsigned char      c;
   size_t             cnt;
   size_t             idx;
-  ares_slist_node_t *node;
+  ares_slist_node_t * ARES_SINGLE node;
   size_t             num_servers = count_highest_prio_servers(channel);
 
   /* Silence coverity, not possible */
@@ -1707,7 +1720,7 @@ static void server_probe_cb(void *arg, ares_status_t status, size_t timeouts,
    * connections first, and one removed while this callback is queued is kept
    * readable until the outer library call returns.  At worst this clears the
    * flag on a server that has just been unlinked, which is harmless. */
-  ares_server_t *server = arg;
+  ares_server_t * ARES_SINGLE server = arg;
 
   server->probe_pending = ARES_FALSE;
   (void)status;
@@ -1720,12 +1733,12 @@ static void ares_probe_failed_server(ares_channel_t      *channel,
                                      const ares_server_t *server,
                                      const ares_query_t  *query)
 {
-  const ares_server_t *last_server = NULL;
+  const ares_server_t * ARES_SINGLE last_server = NULL;
   size_t               usable      = ares_usable_servers(channel);
   size_t               i;
   unsigned short       r;
   ares_timeval_t       now;
-  ares_slist_node_t   *node;
+  ares_slist_node_t * ARES_SINGLE   node;
   ares_server_t       *probe_server = NULL;
 
   if (ares_dns_record_get_opcode(query->query) != ARES_OPCODE_QUERY) {
@@ -1764,7 +1777,7 @@ static void ares_probe_failed_server(ares_channel_t      *channel,
   ares_tvnow(&now);
   for (node = ares_slist_node_first(channel->servers), i = 0;
        node != NULL && i < usable; node = ares_slist_node_next(node), i++) {
-    ares_server_t *node_val = ares_slist_node_val(node);
+    ares_server_t * ARES_SINGLE node_val = ares_slist_node_val(node);
     if (node_val != NULL && node_val != server &&
         node_val->consec_failures > 0 && !node_val->probe_pending &&
         ares_timedout(&now, &node_val->next_retry_time)) {
@@ -1849,8 +1862,8 @@ static ares_conn_t *ares_fetch_connection(const ares_channel_t *channel,
                                           ares_server_t        *server,
                                           const ares_query_t   *query)
 {
-  ares_llist_node_t *node;
-  ares_conn_t       *conn;
+  ares_llist_node_t * ARES_SINGLE node;
+  ares_conn_t * ARES_SINGLE       conn;
 
   if (query->using_tcp) {
     return server->tcp_conn;
@@ -1950,7 +1963,7 @@ ares_status_t ares_send_query(ares_server_t *requested_server,
                               ares_query_t *query, const ares_timeval_t *now)
 {
   ares_channel_t *channel = query->channel;
-  ares_array_t   *requeue = NULL;
+  ares_array_t * ARES_SINGLE requeue = NULL;
   unsigned short  qid     = query->qid;
   size_t          serial  = query->serial;
   ares_status_t   status;
@@ -1982,8 +1995,8 @@ static ares_status_t ares_send_query_int(ares_server_t        *requested_server,
                                          ares_array_t        **requeue)
 {
   ares_channel_t *channel = query->channel;
-  ares_server_t  *server;
-  ares_conn_t    *conn;
+  ares_server_t * ARES_SINGLE server;
+  ares_conn_t * ARES_SINGLE   conn;
   size_t          timeplus;
   ares_status_t   status;
   ares_bool_t     probe_downed_server = ARES_TRUE;
@@ -2193,8 +2206,8 @@ static ares_bool_t same_questions(const ares_query_t      *query,
   }
 
   for (i = 0; i < ares_dns_record_query_cnt(qrec); i++) {
-    const char         *qname = NULL;
-    const char         *aname = NULL;
+    const char * ARES_NUL_TERMINATED qname = NULL;
+    const char * ARES_NUL_TERMINATED aname = NULL;
     ares_dns_rec_type_t qtype;
     ares_dns_rec_type_t atype;
     ares_dns_class_t    qclass;

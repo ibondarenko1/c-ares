@@ -53,17 +53,17 @@ ares_status_t ares_parse_into_addrinfo(const ares_dns_record_t *dnsrec,
   ares_status_t               status;
   size_t                      i;
   size_t                      ancount;
-  const char                 *hostname  = NULL;
+  const char * ARES_NUL_TERMINATED         hostname  = NULL;
   ares_dns_rec_type_t         qtype     = ARES_REC_TYPE_ANY;
   ares_bool_t                 want_a    = ARES_FALSE;
   ares_bool_t                 want_aaaa = ARES_FALSE;
   ares_bool_t                 got_a     = ARES_FALSE;
   ares_bool_t                 got_aaaa  = ARES_FALSE;
   ares_bool_t                 got_cname = ARES_FALSE;
-  struct ares_addrinfo_cname *cnames    = NULL;
-  struct ares_addrinfo_cname *cnametail = NULL;
-  struct ares_addrinfo_node  *nodes     = NULL;
-  struct ares_addrinfo_node  *tail      = NULL;
+  struct ares_addrinfo_cname * ARES_SINGLE cnames    = NULL;
+  struct ares_addrinfo_cname * ARES_SINGLE cnametail = NULL;
+  struct ares_addrinfo_node * ARES_SINGLE  nodes     = NULL;
+  struct ares_addrinfo_node * ARES_SINGLE  tail      = NULL;
 
   /* Save question hostname and type */
   status = ares_dns_record_query_get(dnsrec, 0, &hostname, &qtype, NULL);
@@ -115,7 +115,7 @@ ares_status_t ares_parse_into_addrinfo(const ares_dns_record_t *dnsrec,
 
     if (rtype == ARES_REC_TYPE_CNAME) {
       struct ares_addrinfo_cname *cname;
-      const char                 *owner;
+      const char * ARES_NUL_TERMINATED owner;
 
       got_cname = ARES_TRUE;
       /* The owner name is returned to the application as an alias. Reject
@@ -143,12 +143,12 @@ ares_status_t ares_parse_into_addrinfo(const ares_dns_record_t *dnsrec,
         goto done;            /* LCOV_EXCL_LINE: OutOfMemory */
       }
       cname->ttl   = ares_dns_ttl_as_int(ares_dns_rr_get_ttl(rr));
-      cname->alias = ares_strdup(owner);
+      cname->alias = ARES_SET_SINGLE(char *, ares_strdup(owner));
       if (cname->alias == NULL) {
         status = ARES_ENOMEM; /* LCOV_EXCL_LINE: OutOfMemory */
         goto done;            /* LCOV_EXCL_LINE: OutOfMemory */
       }
-      cname->name = ares_strdup(hostname);
+      cname->name = ARES_SET_SINGLE(char *, ares_strdup(hostname));
       if (cname->name == NULL) {
         status = ARES_ENOMEM; /* LCOV_EXCL_LINE: OutOfMemory */
         goto done;            /* LCOV_EXCL_LINE: OutOfMemory */
@@ -181,9 +181,11 @@ ares_status_t ares_parse_into_addrinfo(const ares_dns_record_t *dnsrec,
   }
 
   /* save the hostname as ai->name */
-  if (ai->name == NULL || !ares_strcaseeq(ai->name, hostname)) {
+  if (ai->name == NULL ||
+      !ares_strcaseeq(ARES_SET_NUL_TERMINATED(const char *, ai->name),
+                      hostname)) {
     ares_free(ai->name);
-    ai->name = ares_strdup(hostname);
+    ai->name = ARES_SET_SINGLE(char *, ares_strdup(hostname));
     if (ai->name == NULL) {
       status = ARES_ENOMEM; /* LCOV_EXCL_LINE: OutOfMemory */
       goto done;            /* LCOV_EXCL_LINE: OutOfMemory */

@@ -32,8 +32,8 @@ struct ares_htable_dict {
 };
 
 typedef struct {
-  char               *key;
-  char               *val;
+  char * ARES_NUL_TERMINATED key;
+  char * ARES_NUL_TERMINATED val;
   ares_htable_dict_t *parent;
 } ares_htable_dict_bucket_t;
 
@@ -49,18 +49,21 @@ void ares_htable_dict_destroy(ares_htable_dict_t *htable)
 
 static unsigned int hash_func(const void *key, unsigned int seed)
 {
-  return ares_htable_hash_FNV1a_casecmp(key, ares_strlen(key), seed);
+  const char * ARES_NUL_TERMINATED str =
+    ARES_SET_NUL_TERMINATED(const char *, key);
+  return ares_htable_hash_FNV1a_casecmp(
+    (const unsigned char *)ARES_STR_BOUNDS(str), ares_strlen(str), seed);
 }
 
 static const void *bucket_key(const void *bucket)
 {
-  const ares_htable_dict_bucket_t *arg = bucket;
-  return arg->key;
+  const ares_htable_dict_bucket_t * ARES_SINGLE arg = bucket;
+  return ARES_STR_BOUNDS(arg->key);
 }
 
 static void bucket_free(void *bucket)
 {
-  ares_htable_dict_bucket_t *arg = bucket;
+  ares_htable_dict_bucket_t * ARES_SINGLE arg = bucket;
 
   ares_free(arg->key);
   ares_free(arg->val);
@@ -70,7 +73,8 @@ static void bucket_free(void *bucket)
 
 static ares_bool_t key_eq(const void *key1, const void *key2)
 {
-  return ares_strcaseeq(key1, key2);
+  return ares_strcaseeq(ARES_SET_NUL_TERMINATED(const char *, key1),
+                        ARES_SET_NUL_TERMINATED(const char *, key2));
 }
 
 ares_htable_dict_t *ares_htable_dict_create(void)
@@ -100,7 +104,7 @@ fail:
 ares_bool_t ares_htable_dict_insert(ares_htable_dict_t *htable, const char *key,
                                     const char *val)
 {
-  ares_htable_dict_bucket_t *bucket = NULL;
+  ares_htable_dict_bucket_t * ARES_SINGLE bucket = NULL;
 
   if (htable == NULL || ares_strlen(key) == 0) {
     goto fail;
@@ -142,7 +146,7 @@ fail:
 ares_bool_t ares_htable_dict_get(const ares_htable_dict_t *htable,
                                  const char *key, const char **val)
 {
-  const ares_htable_dict_bucket_t *bucket = NULL;
+  const ares_htable_dict_bucket_t * ARES_SINGLE bucket = NULL;
 
   if (val) {
     *val = NULL;
@@ -152,7 +156,7 @@ ares_bool_t ares_htable_dict_get(const ares_htable_dict_t *htable,
     return ARES_FALSE;
   }
 
-  bucket = ares_htable_get(htable->hash, key);
+  bucket = ares_htable_get(htable->hash, ARES_STR_BOUNDS(key));
   if (bucket == NULL) {
     return ARES_FALSE;
   }
@@ -166,7 +170,7 @@ ares_bool_t ares_htable_dict_get(const ares_htable_dict_t *htable,
 const char *ares_htable_dict_get_direct(const ares_htable_dict_t *htable,
                                         const char               *key)
 {
-  const char *val = NULL;
+  const char * ARES_NUL_TERMINATED val = NULL;
   ares_htable_dict_get(htable, key, &val);
   return val;
 }
@@ -177,7 +181,7 @@ ares_bool_t ares_htable_dict_remove(ares_htable_dict_t *htable, const char *key)
     return ARES_FALSE;
   }
 
-  return ares_htable_remove(htable->hash, key);
+  return ares_htable_remove(htable->hash, ARES_STR_BOUNDS(key));
 }
 
 size_t ares_htable_dict_num_keys(const ares_htable_dict_t *htable)
@@ -192,7 +196,7 @@ ares_array_t *ares_htable_dict_keys_array(const ares_htable_dict_t *htable)
 {
   const void  **buckets = NULL;
   size_t        cnt     = 0;
-  ares_array_t *out     = NULL;
+  ares_array_t * ARES_SINGLE out     = NULL;
   size_t        i;
 
   if (htable == NULL) {
@@ -211,8 +215,9 @@ ares_array_t *ares_htable_dict_keys_array(const ares_htable_dict_t *htable)
 
   for (i = 0; i < cnt; i++) {
     /* buckets has cnt entries */
-    const ares_htable_dict_bucket_t *bucket = ARES_UNSAFE_BUFFERS(buckets[i]);
-    char                            *key    = ares_strdup(bucket->key);
+    const ares_htable_dict_bucket_t * ARES_SINGLE bucket =
+      ARES_UNSAFE_BUFFERS(buckets[i]);
+    char * ARES_NUL_TERMINATED key = ares_strdup(bucket->key);
     if (key == NULL) {
       goto fail;
     }
@@ -233,7 +238,7 @@ fail:
 
 char **ares_htable_dict_keys(const ares_htable_dict_t *htable, size_t *num)
 {
-  ares_array_t *arr;
+  ares_array_t * ARES_SINGLE arr;
 
   if (htable == NULL || num == NULL) {
     return NULL; /* LCOV_EXCL_LINE: DefensiveCoding */

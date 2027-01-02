@@ -60,7 +60,7 @@ void ares_event_configchg_destroy(ares_event_configchg_t *configchg)
 
 static void ares_event_configchg_free(void *data)
 {
-  ares_event_configchg_t *configchg = data;
+  ares_event_configchg_t * ARES_SINGLE configchg = data;
   if (configchg == NULL) {
     return; /* LCOV_EXCL_LINE: DefensiveCoding */
   }
@@ -76,7 +76,7 @@ static void ares_event_configchg_free(void *data)
 static void ares_event_configchg_cb(ares_event_thread_t *e, ares_socket_t fd,
                                     void *data, ares_event_flags_t flags)
 {
-  const ares_event_configchg_t *configchg = data;
+  const ares_event_configchg_t * ARES_SINGLE configchg = data;
 
   unsigned char                 buf[4096];
   ssize_t                       len;
@@ -86,7 +86,7 @@ static void ares_event_configchg_cb(ares_event_thread_t *e, ares_socket_t fd,
   (void)flags;
 
   while (1) {
-    ares_buf_t *evbuf;
+    ares_buf_t * ARES_SINGLE evbuf;
 
     len = read(configchg->inotify_fd, buf, sizeof(buf));
     if (len <= 0) {
@@ -142,8 +142,10 @@ static void ares_event_configchg_cb(ares_event_thread_t *e, ares_socket_t fd,
         continue;
       }
 
-      if (ares_strcaseeq((const char *)name, "resolv.conf") ||
-          ares_strcaseeq((const char *)name, "nsswitch.conf")) {
+      if (ares_strcaseeq(ARES_STR_FROM_ARRAY((const char *)name),
+                         "resolv.conf") ||
+          ares_strcaseeq(ARES_STR_FROM_ARRAY((const char *)name),
+                         "nsswitch.conf")) {
         triggered = ARES_TRUE;
       }
     }
@@ -429,7 +431,7 @@ void ares_event_configchg_destroy(ares_event_configchg_t *configchg)
 
 static void ares_event_configchg_free(void *data)
 {
-  ares_event_configchg_t *configchg = data;
+  ares_event_configchg_t * ARES_SINGLE configchg = data;
   if (configchg == NULL) {
     return;
   }
@@ -446,7 +448,7 @@ static void ares_event_configchg_free(void *data)
 static void ares_event_configchg_cb(ares_event_thread_t *e, ares_socket_t fd,
                                     void *data, ares_event_flags_t flags)
 {
-  ares_event_configchg_t *configchg = data;
+  ares_event_configchg_t * ARES_SINGLE configchg = data;
   ares_bool_t             triggered = ARES_FALSE;
 
   (void)fd;
@@ -488,14 +490,15 @@ static ares_bool_t
   ares_configchg_dlsym_notify_key(const char *lib, void **handle_out,
                                   const char *(**sym_out)(void))
 {
-  void *handle = dlopen(lib, RTLD_LAZY);
+  void * ARES_SINGLE handle = ARES_SET_SINGLE(void *, dlopen(lib, RTLD_LAZY));
   const char *(*sym)(void);
 
   if (handle == NULL) {
     return ARES_FALSE;
   }
 
-  sym = (const char *(*)(void))dlsym(handle, "dns_configuration_notify_key");
+  sym = (const char *(*)(void))ARES_SET_SINGLE(
+    void *, dlsym(handle, "dns_configuration_notify_key"));
   if (sym == NULL) {
     dlclose(handle);
     return ARES_FALSE;
@@ -510,9 +513,9 @@ ares_status_t ares_event_configchg_init(ares_event_configchg_t **configchg,
                                         ares_event_thread_t     *e)
 {
   ares_status_t status                               = ARES_SUCCESS;
-  void         *handle                               = NULL;
+  void * ARES_SINGLE handle                               = NULL;
   const char *(*pdns_configuration_notify_key)(void) = NULL;
-  const char *notify_key                             = NULL;
+  const char * ARES_NUL_TERMINATED notify_key             = NULL;
   int         flags;
 
   *configchg = ares_malloc_zero(sizeof(**configchg));

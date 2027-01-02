@@ -37,7 +37,7 @@ static ares_dns_rr_key_t svcb_params(const ares_dns_rr_t *rr)
 static ares_status_t svcb_value(const ares_dns_rr_t *rr, unsigned short key,
                                 ares_buf_t **buf)
 {
-  const unsigned char *val;
+  const unsigned char * ARES_SINGLE val;
   size_t               len;
 
   if (!ares_dns_rr_get_opt_byid(rr, svcb_params(rr), key, &val, &len)) {
@@ -46,7 +46,8 @@ static ares_status_t svcb_value(const ares_dns_rr_t *rr, unsigned short key,
   if (len == 0) {
     return ARES_EBADRESP;
   }
-  *buf = ares_buf_create_const(val, len);
+  *buf = ares_buf_create_const(ARES_SET_BOUNDS(const unsigned char *, val, len),
+                               len);
   if (*buf == NULL) {
     return ARES_ENOMEM; /* LCOV_EXCL_LINE: OutOfMemory */
   }
@@ -56,7 +57,7 @@ static ares_status_t svcb_value(const ares_dns_rr_t *rr, unsigned short key,
 ares_status_t ares_dns_svcb_alpn(const ares_dns_rr_t *rr, const char *protocol,
                                  ares_bool_t *found)
 {
-  ares_buf_t   *buf;
+  ares_buf_t * ARES_SINGLE buf;
   ares_status_t status = svcb_value(rr, ARES_SVCB_PARAM_ALPN, &buf);
 
   *found = ARES_FALSE;
@@ -71,7 +72,8 @@ ares_status_t ares_dns_svcb_alpn(const ares_dns_rr_t *rr, const char *protocol,
       break;
     }
     if (len == ares_strlen(protocol) &&
-        ares_buf_begins_with(buf, (const unsigned char *)protocol, len)) {
+        ares_buf_begins_with(
+          buf, (const unsigned char *)ARES_STR_BOUNDS(protocol), len)) {
       *found = ARES_TRUE;
     }
     if (ares_buf_consume(buf, len) != ARES_SUCCESS) {
@@ -85,7 +87,7 @@ ares_status_t ares_dns_svcb_alpn(const ares_dns_rr_t *rr, const char *protocol,
 
 ares_status_t ares_dns_svcb_port(const ares_dns_rr_t *rr, unsigned short *port)
 {
-  ares_buf_t   *buf;
+  ares_buf_t * ARES_SINGLE buf;
   ares_status_t status = svcb_value(rr, ARES_SVCB_PARAM_PORT, &buf);
 
   if (status != ARES_SUCCESS) {
@@ -104,7 +106,7 @@ ares_status_t ares_dns_svcb_hint(const ares_dns_rr_t    *rr,
                                  const struct ares_addr *addr,
                                  ares_bool_t            *found)
 {
-  ares_buf_t          *buf;
+  ares_buf_t * ARES_SINGLE buf;
   size_t               width;
   const unsigned char *ip = ares_addr_bytes(addr, &width);
   unsigned short       key =
@@ -138,7 +140,7 @@ ares_status_t
                           ares_bool_t (*is_supported)(unsigned short key),
                           ares_bool_t *supported)
 {
-  ares_buf_t    *buf;
+  ares_buf_t * ARES_SINGLE buf;
   unsigned short prev   = ARES_SVCB_PARAM_MANDATORY;
   ares_status_t  status = svcb_value(rr, ARES_SVCB_PARAM_MANDATORY, &buf);
 

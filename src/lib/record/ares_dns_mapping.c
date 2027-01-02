@@ -929,20 +929,21 @@ static const ares_dns_name_map_t ares_dns_rec_type_names[] = {
 
 static int ares_dns_name_map_cmp(const void *key, const void *member)
 {
-  const ares_dns_name_map_t *entry = member;
-  return ares_strcasecmp(key, entry->name);
+  const ares_dns_name_map_t * ARES_SINGLE entry = member;
+  return ares_strcasecmp(ARES_SET_NUL_TERMINATED(const char *, key),
+                         entry->name);
 }
 
 ares_bool_t ares_dns_class_fromstr(ares_dns_class_t *qclass, const char *str)
 {
-  const ares_dns_name_map_t *entry;
+  const ares_dns_name_map_t * ARES_SINGLE entry;
 
   if (qclass == NULL || str == NULL) {
     return ARES_FALSE;
   }
 
   entry =
-    ares_bsearch(str, ares_dns_class_names,
+    ares_bsearch(ARES_STR_BOUNDS(str), ares_dns_class_names,
                  sizeof(ares_dns_class_names) / sizeof(*ares_dns_class_names),
                  sizeof(*ares_dns_class_names), ares_dns_name_map_cmp);
   if (entry == NULL) {
@@ -956,13 +957,13 @@ ares_bool_t ares_dns_class_fromstr(ares_dns_class_t *qclass, const char *str)
 ares_bool_t ares_dns_rec_type_fromstr(ares_dns_rec_type_t *qtype,
                                       const char          *str)
 {
-  const ares_dns_name_map_t *entry;
+  const ares_dns_name_map_t * ARES_SINGLE entry;
 
   if (qtype == NULL || str == NULL) {
     return ARES_FALSE;
   }
 
-  entry = ares_bsearch(str, ares_dns_rec_type_names,
+  entry = ares_bsearch(ARES_STR_BOUNDS(str), ares_dns_rec_type_names,
                        sizeof(ares_dns_rec_type_names) /
                          sizeof(*ares_dns_rec_type_names),
                        sizeof(*ares_dns_rec_type_names), ares_dns_name_map_cmp);

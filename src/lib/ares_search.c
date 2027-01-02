@@ -181,7 +181,8 @@ size_t ares_name_dot_cnt(const char *name, ares_bool_t *is_absolute)
   size_t      ndots    = 0;
   ares_bool_t absolute = ARES_FALSE;
 
-  for (p = name; p != NULL && *p != 0; ARES_UNSAFE_BUFFERS(p++)) {
+  for (p = ARES_STR_BOUNDS(name); p != NULL && *p != 0;
+       ARES_UNSAFE_BUFFERS(p++)) {
     absolute = ARES_FALSE;
     if (*p == '\\') {
       ARES_UNSAFE_BUFFERS(p++);
@@ -236,9 +237,9 @@ ares_status_t ares_search_name_list(const ares_channel_t *channel,
                                     const char *name, ares_array_t **names)
 {
   ares_status_t status;
-  ares_array_t *list     = NULL;
-  ares_buf_t   *buf      = NULL;
-  char         *entry    = NULL;
+  ares_array_t * ARES_SINGLE list     = NULL;
+  ares_buf_t * ARES_SINGLE   buf      = NULL;
+  char * ARES_NUL_TERMINATED entry    = NULL;
   size_t        ndots    = 0;
   size_t        ndomains;
   size_t        i;
@@ -318,7 +319,7 @@ ares_status_t ares_search_name_list(const ares_channel_t *channel,
       entry = ares_buf_finish_str(buf, NULL);
       buf   = NULL;
     } else {
-      unsigned char *bytes = NULL;
+      unsigned char * ARES_SINGLE bytes = NULL;
 
       /* Consume this candidate without restricting the input character set. */
       status =
@@ -326,7 +327,7 @@ ares_status_t ares_search_name_list(const ares_channel_t *channel,
       if (status != ARES_SUCCESS) {
         goto done;
       }
-      entry = (char *)bytes;
+      entry = ARES_SET_NUL_TERMINATED(char *, bytes);
     }
     status = ares_array_insertdata_last(list, &entry);
     if (status != ARES_SUCCESS) {
@@ -357,7 +358,7 @@ done:
     status = ares_is_localhost(name, &input_is_localhost);
   }
   for (i = 0; status == ARES_SUCCESS && i < ares_array_len(list);) {
-    const char *candidate = ares_array_at_str(list, i);
+    const char * ARES_NUL_TERMINATED candidate = ares_array_at_str(list, i);
     ares_bool_t drop      = ARES_FALSE;
 
     status = ares_is_onion_domain(candidate, &drop);
@@ -387,7 +388,7 @@ static ares_status_t ares_search_int(ares_channel_t          *channel,
                                      ares_callback_dnsrec callback, void *arg)
 {
   struct search_query *squery = NULL;
-  const char          *name;
+  const char * ARES_NUL_TERMINATED name;
   ares_status_t        status       = ARES_SUCCESS;
   ares_bool_t          skip_cleanup = ARES_FALSE;
   ares_bool_t          is_onion     = ARES_FALSE;
@@ -492,8 +493,8 @@ void *ares_dnsrec_convert_arg(ares_callback callback, void *arg)
 void ares_dnsrec_convert_cb(void *arg, ares_status_t status, size_t timeouts,
                             const ares_dns_record_t *dnsrec)
 {
-  dnsrec_convert_arg_t *carg = arg;
-  unsigned char        *abuf = NULL;
+  dnsrec_convert_arg_t * ARES_SINGLE carg = arg;
+  unsigned char * ARES_SINGLE        abuf = NULL;
   size_t                alen = 0;
 
   if (dnsrec != NULL) {
@@ -516,10 +517,10 @@ void ares_search(ares_channel_t *channel, const char *name, int dnsclass,
                  int type, ares_callback callback, void *arg)
 {
   ares_status_t      status;
-  ares_dns_record_t *dnsrec = NULL;
+  ares_dns_record_t * ARES_SINGLE dnsrec = NULL;
   size_t             max_udp_size;
   ares_dns_flags_t   rd_flag;
-  void              *carg = NULL;
+  void * ARES_SINGLE              carg = NULL;
   if (channel == NULL || name == NULL) {
     return;
   }
@@ -604,13 +605,14 @@ ares_status_t ares_cat_domain(ares_buf_t *buf, const char *name,
   return ARES_SUCCESS;
 }
 
-ares_status_t ares_lookup_hostaliases(const ares_channel_t *channel,
-                                      const char *name, char **alias)
+ares_status_t ares_lookup_hostaliases(const ares_channel_t       *channel,
+                                      const char                 *name,
+                                      char * ARES_NUL_TERMINATED *alias)
 {
   ares_status_t status      = ARES_SUCCESS;
-  const char   *hostaliases = NULL;
-  ares_buf_t   *buf         = NULL;
-  ares_array_t *lines       = NULL;
+  const char * ARES_NUL_TERMINATED hostaliases = NULL;
+  ares_buf_t * ARES_SINGLE         buf         = NULL;
+  ares_array_t * ARES_SINGLE       lines       = NULL;
   size_t        num;
   size_t        i;
 
@@ -664,8 +666,8 @@ ares_status_t ares_lookup_hostaliases(const ares_channel_t *channel,
 
   num = ares_array_len(lines);
   for (i = 0; i < num; i++) {
-    ares_buf_t **bufptr       = ares_array_at(lines, i);
-    ares_buf_t  *line         = *bufptr;
+    ares_buf_t ** ARES_SINGLE bufptr       = ares_array_at(lines, i);
+    ares_buf_t * ARES_SINGLE  line         = *bufptr;
     char         hostname[64] = "";
     char         fqdn[256]    = "";
 
@@ -678,7 +680,7 @@ ares_status_t ares_lookup_hostaliases(const ares_channel_t *channel,
     }
 
     /* Match hostname */
-    if (!ares_strcaseeq(hostname, name)) {
+    if (!ares_strcaseeq(ARES_STR_FROM_ARRAY(hostname), name)) {
       continue;
     }
 
@@ -690,16 +692,16 @@ ares_status_t ares_lookup_hostaliases(const ares_channel_t *channel,
     ares_buf_consume_nonwhitespace(line);
     if (ares_buf_tag_fetch_string(line, fqdn, sizeof(fqdn),
                                   ARES_BUF_CHARSET_ASCII) != ARES_SUCCESS ||
-        ares_strlen(fqdn) == 0) {
+        ares_strlen(ARES_STR_FROM_ARRAY(fqdn)) == 0) {
       continue;
     }
 
     /* Validate characterset */
-    if (!ares_is_hostname(fqdn)) {
+    if (!ares_is_hostname(ARES_STR_FROM_ARRAY(fqdn))) {
       continue;
     }
 
-    *alias = ares_strdup(fqdn);
+    *alias = ares_strdup(ARES_STR_FROM_ARRAY(fqdn));
     if (*alias == NULL) {
       status = ARES_ENOMEM; /* LCOV_EXCL_LINE: OutOfMemory */
       goto done;            /* LCOV_EXCL_LINE: OutOfMemory */

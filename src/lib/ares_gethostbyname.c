@@ -45,14 +45,22 @@
 
 #include "ares_inet_net_pton.h"
 
-static void sort_addresses(const struct hostent  *host,
-                           const struct apattern *sortlist, size_t nsort);
-static void sort6_addresses(const struct hostent  *host,
-                            const struct apattern *sortlist, size_t nsort);
-static size_t get_address_index(const struct in_addr  *addr,
-                                const struct apattern *sortlist, size_t nsort);
-static size_t get6_address_index(const struct ares_in6_addr *addr,
-                                 const struct apattern *sortlist, size_t nsort);
+static void
+  sort_addresses(const struct hostent                          *host,
+                 const struct apattern * ARES_COUNTED_BY(nsort) sortlist,
+                 size_t                                         nsort);
+static void
+  sort6_addresses(const struct hostent                          *host,
+                  const struct apattern * ARES_COUNTED_BY(nsort) sortlist,
+                  size_t                                         nsort);
+static size_t
+  get_address_index(const struct in_addr                          *addr,
+                    const struct apattern * ARES_COUNTED_BY(nsort) sortlist,
+                    size_t                                         nsort);
+static size_t
+  get6_address_index(const struct ares_in6_addr                    *addr,
+                     const struct apattern * ARES_COUNTED_BY(nsort) sortlist,
+                     size_t                                         nsort);
 
 struct host_query {
   ares_host_callback callback;
@@ -63,8 +71,8 @@ struct host_query {
 static void ares_gethostbyname_callback(void *arg, int status, int timeouts,
                                         struct ares_addrinfo *result)
 {
-  struct hostent    *hostent  = NULL;
-  struct host_query *ghbn_arg = arg;
+  struct hostent * ARES_SINGLE    hostent  = NULL;
+  struct host_query * ARES_SINGLE ghbn_arg = arg;
 
   if (status == ARES_SUCCESS) {
     status = (int)ares_addrinfo2hostent(result, AF_UNSPEC, &hostent);
@@ -144,8 +152,10 @@ done:
   ares_channel_unlock_notify(channel);
 }
 
-static void sort_addresses(const struct hostent  *host,
-                           const struct apattern *sortlist, size_t nsort)
+static void
+  sort_addresses(const struct hostent                          *host,
+                 const struct apattern * ARES_COUNTED_BY(nsort) sortlist,
+                 size_t                                         nsort)
 {
   struct in_addr a1;
   struct in_addr a2;
@@ -167,35 +177,39 @@ static void sort_addresses(const struct hostent  *host,
   for (i1 = 0;; i1++) {
     /* h_addr_list is NULL-terminated, and i1 is at most the index of the NULL
      * entry */
-    char **slot = ARES_UNSAFE_BUFFERS(&host->h_addr_list[i1]);
+    char ** ARES_SINGLE slot =
+      ARES_SET_SINGLE(char **, ARES_UNSAFE_BUFFERS(&host->h_addr_list[i1]));
     char **dst  = slot; /* Where a1 goes: entry i2 + 1 */
 
     if (*slot == NULL) {
       break;
     }
-    memcpy(&a1, *slot, sizeof(struct in_addr));
+    memcpy(&a1, ARES_SET_BOUNDS(const void *, *slot, sizeof(a1)), sizeof(a1));
     ind1 = get_address_index(&a1, sortlist, nsort);
     for (i2 = i1 - 1; i2 >= 0; i2--) {
       /* 0 <= i2 < i1, so entry i2 is an address */
-      char **src = ARES_UNSAFE_BUFFERS(&host->h_addr_list[i2]);
+      char ** ARES_SINGLE src =
+        ARES_SET_SINGLE(char **, ARES_UNSAFE_BUFFERS(&host->h_addr_list[i2]));
 
-      memcpy(&a2, *src, sizeof(struct in_addr));
+      memcpy(&a2, ARES_SET_BOUNDS(const void *, *src, sizeof(a2)), sizeof(a2));
       ind2 = get_address_index(&a2, sortlist, nsort);
       if (ind2 <= ind1) {
         break;
       }
-      memcpy(*dst, &a2, sizeof(struct in_addr));
+      memcpy(ARES_SET_BOUNDS(void *, *dst, sizeof(a2)), &a2, sizeof(a2));
       dst = src;
     }
-    memcpy(*dst, &a1, sizeof(struct in_addr));
+    memcpy(ARES_SET_BOUNDS(void *, *dst, sizeof(a1)), &a1, sizeof(a1));
   }
 }
 
 /* Find the first entry in sortlist which matches addr.  Return nsort
  * if none of them match.
  */
-static size_t get_address_index(const struct in_addr  *addr,
-                                const struct apattern *sortlist, size_t nsort)
+static size_t
+  get_address_index(const struct in_addr                          *addr,
+                    const struct apattern * ARES_COUNTED_BY(nsort) sortlist,
+                    size_t                                         nsort)
 {
   size_t           i;
   struct ares_addr aaddr;
@@ -220,8 +234,10 @@ static size_t get_address_index(const struct in_addr  *addr,
   return i;
 }
 
-static void sort6_addresses(const struct hostent  *host,
-                            const struct apattern *sortlist, size_t nsort)
+static void
+  sort6_addresses(const struct hostent                          *host,
+                  const struct apattern * ARES_COUNTED_BY(nsort) sortlist,
+                  size_t                                         nsort)
 {
   struct ares_in6_addr a1;
   struct ares_in6_addr a2;
@@ -243,35 +259,39 @@ static void sort6_addresses(const struct hostent  *host,
   for (i1 = 0;; i1++) {
     /* h_addr_list is NULL-terminated, and i1 is at most the index of the NULL
      * entry */
-    char **slot = ARES_UNSAFE_BUFFERS(&host->h_addr_list[i1]);
+    char ** ARES_SINGLE slot =
+      ARES_SET_SINGLE(char **, ARES_UNSAFE_BUFFERS(&host->h_addr_list[i1]));
     char **dst  = slot; /* Where a1 goes: entry i2 + 1 */
 
     if (*slot == NULL) {
       break;
     }
-    memcpy(&a1, *slot, sizeof(struct ares_in6_addr));
+    memcpy(&a1, ARES_SET_BOUNDS(const void *, *slot, sizeof(a1)), sizeof(a1));
     ind1 = get6_address_index(&a1, sortlist, nsort);
     for (i2 = i1 - 1; i2 >= 0; i2--) {
       /* 0 <= i2 < i1, so entry i2 is an address */
-      char **src = ARES_UNSAFE_BUFFERS(&host->h_addr_list[i2]);
+      char ** ARES_SINGLE src =
+        ARES_SET_SINGLE(char **, ARES_UNSAFE_BUFFERS(&host->h_addr_list[i2]));
 
-      memcpy(&a2, *src, sizeof(struct ares_in6_addr));
+      memcpy(&a2, ARES_SET_BOUNDS(const void *, *src, sizeof(a2)), sizeof(a2));
       ind2 = get6_address_index(&a2, sortlist, nsort);
       if (ind2 <= ind1) {
         break;
       }
-      memcpy(*dst, &a2, sizeof(struct ares_in6_addr));
+      memcpy(ARES_SET_BOUNDS(void *, *dst, sizeof(a2)), &a2, sizeof(a2));
       dst = src;
     }
-    memcpy(*dst, &a1, sizeof(struct ares_in6_addr));
+    memcpy(ARES_SET_BOUNDS(void *, *dst, sizeof(a1)), &a1, sizeof(a1));
   }
 }
 
 /* Find the first entry in sortlist which matches addr.  Return nsort
  * if none of them match.
  */
-static size_t get6_address_index(const struct ares_in6_addr *addr,
-                                 const struct apattern *sortlist, size_t nsort)
+static size_t
+  get6_address_index(const struct ares_in6_addr                    *addr,
+                     const struct apattern * ARES_COUNTED_BY(nsort) sortlist,
+                     size_t                                         nsort)
 {
   size_t           i;
   struct ares_addr aaddr;
@@ -301,7 +321,7 @@ static ares_status_t ares_gethostbyname_file_int(ares_channel_t *channel,
                                                  const char *name, int family,
                                                  struct hostent **host)
 {
-  const ares_hosts_entry_t *entry = NULL;
+  const ares_hosts_entry_t * ARES_SINGLE entry = NULL;
   ares_status_t             status;
   struct ares_addrinfo      *ai = NULL;
   struct ares_addrinfo_hints hints;

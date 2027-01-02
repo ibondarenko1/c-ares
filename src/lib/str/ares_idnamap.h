@@ -53,10 +53,12 @@ typedef struct {
 } ares_idnamap_data_t;
 
 extern const size_t              ares_idnamap_data_len;
-extern const ares_idnamap_data_t ares_idnamap_data[];
-extern const unsigned char       ares_idnamap_data_pool[];
+extern const ares_idnamap_data_t
+  ares_idnamap_data[ARES_ARRAY_COUNT(ares_idnamap_data_len)];
 /*! Byte length of ares_idnamap_data_pool, for bounds validation of the
  *  map_offset/map_len pool references */
 extern const size_t              ares_idnamap_data_pool_len;
+extern const unsigned char
+  ares_idnamap_data_pool[ARES_ARRAY_COUNT(ares_idnamap_data_pool_len)];
 
 #endif

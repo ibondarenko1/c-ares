@@ -360,7 +360,10 @@ static int default_asetsockopt(ares_socket_t sock, ares_socket_opt_t opt,
     case ARES_SOCKET_OPT_BIND_DEVICE:
       /* Count the number of characters before NULL terminator then
        * validate those are all printable */
-      if (!ares_str_isprint(val, ares_strnlen(val, (size_t)val_size))) {
+      if (!ares_str_isprint(
+            ARES_SET_BOUNDS(const char *, val, (size_t)val_size),
+            ares_strnlen(ARES_SET_BOUNDS(const char *, val, (size_t)val_size),
+                         (size_t)val_size))) {
         SET_SOCKERRNO(EINVAL);
         return -1;
       }
@@ -379,7 +382,7 @@ static int default_asetsockopt(ares_socket_t sock, ares_socket_opt_t opt,
 #if defined(TFO_CLIENT_SOCKOPT)
       {
         int                oval;
-        const ares_bool_t *pval = val;
+        const ares_bool_t * ARES_SINGLE pval = val;
         oval                    = (int)*pval;
         return setsockopt(sock, IPPROTO_TCP, TFO_CLIENT_SOCKOPT, (void *)&oval,
                           sizeof(oval));
@@ -441,7 +444,8 @@ static ares_ssize_t default_arecvfrom(ares_socket_t sock, void *buffer,
                                 address, address_len);
 #else
   if (address != NULL && address_len != NULL) {
-    memset(address, 0, (size_t)*address_len);
+    memset(ARES_SET_BOUNDS(void *, address, (size_t)*address_len), 0,
+           (size_t)*address_len);
     address->sa_family = AF_UNSPEC;
   }
   return (ares_ssize_t)recv(sock, buffer, (RECVFROM_TYPE_ARG3)length, flags);
@@ -506,7 +510,9 @@ static const char *default_aif_indextoname(unsigned int ifindex,
                                            void        *user_data)
 {
   (void)user_data;
-  return ares_os_if_indextoname(ifindex, ifname_buf, ifname_buf_len);
+  return ares_os_if_indextoname(
+    ifindex, ARES_SET_BOUNDS(char *, ifname_buf, ifname_buf_len),
+    ifname_buf_len);
 }
 
 static const struct ares_socket_functions_ex default_socket_functions = {
@@ -531,7 +537,7 @@ void ares_set_socket_functions_def(ares_channel_t *channel)
 
 static int legacycb_aclose(ares_socket_t sock, void *user_data)
 {
-  ares_channel_t *channel = user_data;
+  ares_channel_t * ARES_SINGLE channel = user_data;
 
   if (channel->legacy_sock_funcs != NULL &&
       channel->legacy_sock_funcs->aclose != NULL) {
@@ -545,7 +551,7 @@ static int legacycb_aclose(ares_socket_t sock, void *user_data)
 static ares_socket_t legacycb_asocket(int domain, int type, int protocol,
                                       void *user_data)
 {
-  ares_channel_t *channel = user_data;
+  ares_channel_t * ARES_SINGLE channel = user_data;
 
   if (channel->legacy_sock_funcs != NULL &&
       channel->legacy_sock_funcs->asocket != NULL) {
@@ -573,7 +579,7 @@ static int legacycb_aconnect(ares_socket_t sock, const struct sockaddr *address,
                              ares_socklen_t address_len, unsigned int flags,
                              void *user_data)
 {
-  ares_channel_t *channel = user_data;
+  ares_channel_t * ARES_SINGLE channel = user_data;
 
   if (channel->legacy_sock_funcs != NULL &&
       channel->legacy_sock_funcs->aconnect != NULL) {
@@ -590,12 +596,13 @@ static ares_ssize_t legacycb_arecvfrom(ares_socket_t sock, void *buffer,
                                        ares_socklen_t  *address_len,
                                        void            *user_data)
 {
-  ares_channel_t *channel = user_data;
+  ares_channel_t * ARES_SINGLE channel = user_data;
 
   if (channel->legacy_sock_funcs != NULL &&
       channel->legacy_sock_funcs->arecvfrom != NULL) {
     if (address != NULL && address_len != NULL) {
-      memset(address, 0, (size_t)*address_len);
+      memset(ARES_SET_BOUNDS(void *, address, (size_t)*address_len), 0,
+             (size_t)*address_len);
       address->sa_family = AF_UNSPEC;
     }
     return channel->legacy_sock_funcs->arecvfrom(
@@ -613,7 +620,7 @@ static ares_ssize_t legacycb_asendto(ares_socket_t sock, const void *buffer,
                                      ares_socklen_t         address_len,
                                      void                  *user_data)
 {
-  ares_channel_t *channel = user_data;
+  ares_channel_t * ARES_SINGLE channel = user_data;
 
   if (channel->legacy_sock_funcs != NULL &&
       channel->legacy_sock_funcs->asendv != NULL) {

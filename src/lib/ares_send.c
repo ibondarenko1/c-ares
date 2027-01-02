@@ -61,7 +61,7 @@ static ares_status_t ares_apply_dns0x20(ares_channel_t *channel,
                                         ares_query_t   *query)
 {
   ares_status_t status = ARES_SUCCESS;
-  const char   *name   = NULL;
+  const char * ARES_NUL_TERMINATED name   = NULL;
   /* A name is at most 255 octets on the wire, but its presentation form
    * escapes each non-printable/reserved octet as "\DDD" (4 chars), so a valid
    * name can require up to ~4 bytes per octet here. */
@@ -121,7 +121,8 @@ static ares_status_t ares_apply_dns0x20(ares_channel_t *channel,
     goto done;            /* LCOV_EXCL_LINE: OutOfMemory */
   }
 
-  status = ares_dns_record_query_set_name(query->query, 0, dns0x20name);
+  status = ares_dns_record_query_set_name(query->query, 0,
+                                          ARES_STR_FROM_ARRAY(dns0x20name));
 
 done:
   return status;
@@ -143,8 +144,8 @@ ares_status_t ares_send_nolock(ares_channel_t *channel, ares_server_t *server,
   ares_timeval_t     now;
   ares_status_t      status;
   unsigned short     id;
-  ares_dns_record_t *dnsrec_resp = NULL;
-  char              *qcache_key  = NULL;
+  ares_dns_record_t * ARES_SINGLE dnsrec_resp = NULL;
+  char * ARES_NUL_TERMINATED      qcache_key  = NULL;
 
   /* A channel being destroyed accepts no new queries.  ares_destroy(3)
    * documents that a callback must not add new requests to a channel being
@@ -376,9 +377,9 @@ ares_status_t ares_send_dnsrec(ares_channel_t          *channel,
 void ares_send(ares_channel_t *channel, const unsigned char *qbuf, int qlen,
                ares_callback callback, void *arg)
 {
-  ares_dns_record_t *dnsrec = NULL;
+  ares_dns_record_t * ARES_SINGLE dnsrec = NULL;
   ares_status_t      status;
-  void              *carg = NULL;
+  void * ARES_SINGLE              carg = NULL;
 
   if (channel == NULL) {
     return;

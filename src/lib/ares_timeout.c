@@ -99,8 +99,8 @@ static struct timeval *ares_timeout_int(const ares_channel_t *channel,
                                         struct timeval       *maxtv,
                                         struct timeval       *tvbuf)
 {
-  const ares_query_t *query;
-  ares_slist_node_t  *node;
+  const ares_query_t * ARES_SINGLE query;
+  ares_slist_node_t * ARES_SINGLE  node;
   ares_timeval_t      now;
   ares_timeval_t      atvbuf;
   ares_timeval_t      amaxtv;

@@ -75,7 +75,7 @@ void *ares_realloc(void *ptr, size_t size)
   return __ares_realloc(ptr, size);
 }
 
-void ares_free(void *ptr)
+void(ares_free)(void *ptr)
 {
   __ares_free(ptr);
 }

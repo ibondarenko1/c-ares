@@ -29,7 +29,8 @@
 int ares_getsock(const ares_channel_t *channel, ares_socket_t *socks,
                  int numsocks) /* size of the 'socks' array */
 {
-  ares_slist_node_t *snode;
+  ares_slist_node_t * ARES_SINGLE snode;
+  ares_socket_t                  *list      = NULL;
   size_t             sockindex = 0;
   unsigned int       bitmap    = 0;
   unsigned int       setbits   = 0xffffffff;
@@ -43,16 +44,20 @@ int ares_getsock(const ares_channel_t *channel, ares_socket_t *socks,
 
   ares_channel_lock(channel);
 
+  /* The public header can't say that socks has numsocks entries */
+  list =
+    ARES_SET_BOUNDS(ares_socket_t *, socks, (size_t)numsocks * sizeof(*socks));
+
   active_queries = ares_llist_len(channel->all_queries);
 
   for (snode = ares_slist_node_first(channel->servers); snode != NULL;
        snode = ares_slist_node_next(snode)) {
-    ares_server_t     *server = ares_slist_node_val(snode);
-    ares_llist_node_t *node;
+    ares_server_t * ARES_SINGLE     server = ares_slist_node_val(snode);
+    ares_llist_node_t * ARES_SINGLE node;
 
     for (node = ares_llist_node_first(server->connections); node != NULL;
          node = ares_llist_node_next(node)) {
-      const ares_conn_t *conn = ares_llist_node_val(node);
+      const ares_conn_t * ARES_SINGLE conn = ares_llist_node_val(node);
 
       if (sockindex >= (size_t)numsocks || sockindex >= ARES_GETSOCK_MAXNUM) {
         break;
@@ -65,7 +70,7 @@ int ares_getsock(const ares_channel_t *channel, ares_socket_t *socks,
         continue;
       }
 
-      ARES_UNSAFE_BUFFERS(socks[sockindex]) = conn->fd;
+      ARES_UNSAFE_BUFFERS(list[sockindex]) = conn->fd;
 
       /* Not if TLS is blocked on a write and couldn't use the event */
       if ((active_queries || conn->flags & ARES_CONN_FLAG_TCP) &&

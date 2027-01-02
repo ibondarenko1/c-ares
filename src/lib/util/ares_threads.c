@@ -610,7 +610,7 @@ ares_status_t ares_thread_create(ares_thread_t    **thread,
 
 ares_status_t ares_thread_join(ares_thread_t *thread, void **rv)
 {
-  void         *ret    = NULL;
+  void * ARES_SINGLE ret    = NULL;
   ares_status_t status = ARES_SUCCESS;
 
   if (thread == NULL) {

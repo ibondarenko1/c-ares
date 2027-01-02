@@ -31,7 +31,7 @@
 static void ares_requeue_queries(ares_conn_t  *conn,
                                  ares_status_t requeue_status)
 {
-  ares_query_t  *query;
+  ares_query_t * ARES_SINGLE query;
   ares_timeval_t now;
 
   ares_tvnow(&now);
@@ -143,10 +143,10 @@ void ares_close_connection(ares_conn_t *conn, ares_status_t requeue_status)
 
 void ares_close_sockets(ares_server_t *server)
 {
-  ares_llist_node_t *node;
+  ares_llist_node_t * ARES_SINGLE node;
 
   while ((node = ares_llist_node_first(server->connections)) != NULL) {
-    ares_conn_t *conn = ares_llist_node_val(node);
+    ares_conn_t * ARES_SINGLE conn = ares_llist_node_val(node);
     /* This loop re-reads the head each time and relies on the close below
      * unlinking it.  A dead connection returns early without unlinking, so
      * one on this list would spin forever holding the channel lock. */
@@ -157,7 +157,7 @@ void ares_close_sockets(ares_server_t *server)
 
 void ares_check_cleanup_conns(const ares_channel_t *channel)
 {
-  ares_slist_node_t *snode;
+  ares_slist_node_t * ARES_SINGLE snode;
 
   if (channel == NULL) {
     return; /* LCOV_EXCL_LINE: DefensiveCoding */
@@ -167,14 +167,14 @@ restart:
   /* Iterate across each server */
   for (snode = ares_slist_node_first(channel->servers); snode != NULL;
        snode = ares_slist_node_next(snode)) {
-    ares_server_t     *server = ares_slist_node_val(snode);
-    ares_llist_node_t *cnode;
+    ares_server_t * ARES_SINGLE     server = ares_slist_node_val(snode);
+    ares_llist_node_t * ARES_SINGLE cnode;
 
     /* Iterate across each connection */
     cnode = ares_llist_node_first(server->connections);
     while (cnode != NULL) {
-      ares_llist_node_t *next       = ares_llist_node_next(cnode);
-      ares_conn_t       *conn       = ares_llist_node_val(cnode);
+      ares_llist_node_t * ARES_SINGLE next       = ares_llist_node_next(cnode);
+      ares_conn_t * ARES_SINGLE       conn       = ares_llist_node_val(cnode);
       ares_bool_t        do_cleanup = ARES_FALSE;
       cnode                         = next;
 

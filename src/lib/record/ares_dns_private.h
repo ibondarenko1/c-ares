@@ -120,17 +120,24 @@ ares_status_t
 ares_status_t ares_dns_record_restore_case(ares_dns_record_t *dnsrec,
                                            const char        *orig_name);
 
-ares_status_t ares_dns_rr_set_str_own(ares_dns_rr_t    *dns_rr,
-                                      ares_dns_rr_key_t key, char *val);
+ares_status_t ares_dns_rr_set_str_own(ares_dns_rr_t             *dns_rr,
+                                      ares_dns_rr_key_t          key,
+                                      char * ARES_NUL_TERMINATED val);
+/*! Same as ares_dns_rr_get_bin(), whose public declaration can't say that len
+ * is the size of the returned buffer.  See ares_bounds_safety.h. */
+const unsigned char * ARES_COUNTED_BY(*len)
+ares_dns_rr_get_bin_sized(const ares_dns_rr_t *dns_rr, ares_dns_rr_key_t key,
+                          size_t *len);
 ares_status_t ares_dns_rr_set_bin_own(ares_dns_rr_t    *dns_rr,
-                                      ares_dns_rr_key_t key, unsigned char *val,
-                                      size_t len);
+                                      ares_dns_rr_key_t key,
+                                      unsigned char * ARES_COUNTED_BY(len) val,
+                                      size_t                               len);
 ares_status_t ares_dns_rr_set_abin_own(ares_dns_rr_t          *dns_rr,
                                        ares_dns_rr_key_t       key,
                                        ares_dns_multistring_t *strs);
-ares_status_t ares_dns_rr_set_opt_own(ares_dns_rr_t    *dns_rr,
-                                      ares_dns_rr_key_t key, unsigned short opt,
-                                      unsigned char *val, size_t val_len);
+ares_status_t ares_dns_rr_set_opt_own(
+  ares_dns_rr_t *dns_rr, ares_dns_rr_key_t key, unsigned short opt,
+  unsigned char * ARES_COUNTED_BY(val_len) val, size_t val_len);
 /*! Append an EDNS option to an OPT RR, even if one with the same code is
  *  already present: RFC 8914 section 3 lets a message carry several Extended
  *  DNS Error options.  Takes ownership of val on success.
@@ -139,8 +146,10 @@ ares_status_t ares_dns_rr_set_opt_own(ares_dns_rr_t    *dns_rr,
  *  \param[in] val     Option value, may be NULL if val_len is 0
  *  \param[in] val_len Length of val
  *  \return ARES_SUCCESS, ARES_ENOMEM, or ARES_EFORMERR on misuse */
-ares_status_t ares_dns_rr_add_opt_own(ares_dns_rr_t *dns_rr, unsigned short opt,
-                                      unsigned char *val, size_t val_len);
+ares_status_t
+  ares_dns_rr_add_opt_own(ares_dns_rr_t *dns_rr, unsigned short opt,
+                          unsigned char * ARES_COUNTED_BY(val_len) val,
+                          size_t                                   val_len);
 ares_status_t ares_dns_record_rr_prealloc(ares_dns_record_t *dnsrec,
                                           ares_dns_section_t sect, size_t cnt);
 ares_dns_rr_t *ares_dns_get_opt_rr(ares_dns_record_t *rec);
@@ -245,7 +254,7 @@ ares_status_t ares_dns_query_reply_tostatus(ares_dns_rcode_t rcode,
                                             size_t           ancount);
 
 struct ares_dns_qd {
-  char               *name;
+  char * ARES_NUL_TERMINATED name;
   ares_dns_rec_type_t qtype;
   ares_dns_class_t    qclass;
 };
@@ -255,16 +264,16 @@ typedef struct {
 } ares_dns_a_t;
 
 typedef struct {
-  char *nsdname;
+  char * ARES_NUL_TERMINATED nsdname;
 } ares_dns_ns_t;
 
 typedef struct {
-  char *cname;
+  char * ARES_NUL_TERMINATED cname;
 } ares_dns_cname_t;
 
 typedef struct {
-  char        *mname;
-  char        *rname;
+  char * ARES_NUL_TERMINATED mname;
+  char * ARES_NUL_TERMINATED rname;
   unsigned int serial;
   unsigned int refresh;
   unsigned int retry;
@@ -273,17 +282,17 @@ typedef struct {
 } ares_dns_soa_t;
 
 typedef struct {
-  char *dname;
+  char * ARES_NUL_TERMINATED dname;
 } ares_dns_ptr_t;
 
 typedef struct {
-  char *cpu;
-  char *os;
+  char * ARES_NUL_TERMINATED cpu;
+  char * ARES_NUL_TERMINATED os;
 } ares_dns_hinfo_t;
 
 typedef struct {
   unsigned short preference;
-  char          *exchange;
+  char * ARES_NUL_TERMINATED exchange;
 } ares_dns_mx_t;
 
 typedef struct {
@@ -298,7 +307,7 @@ typedef struct {
   unsigned int   expiration;
   unsigned int   inception;
   unsigned short key_tag;
-  char          *signers_name;
+  char * ARES_NUL_TERMINATED signers_name;
   unsigned char *signature;
   size_t         signature_len;
 } ares_dns_sig_t;
@@ -322,7 +331,7 @@ typedef struct {
 } ares_dns_sshfp_t;
 
 typedef struct {
-  char          *next_domain_name;
+  char * ARES_NUL_TERMINATED next_domain_name;
   unsigned char *type_bit_maps;
   size_t         type_bit_maps_len;
 } ares_dns_nsec_t;
@@ -363,22 +372,22 @@ typedef struct {
   unsigned short priority;
   unsigned short weight;
   unsigned short port;
-  char          *target;
+  char * ARES_NUL_TERMINATED target;
 } ares_dns_srv_t;
 
 typedef struct {
   unsigned short order;
   unsigned short preference;
-  char          *flags;
-  char          *services;
-  char          *regexp;
-  char          *replacement;
+  char * ARES_NUL_TERMINATED flags;
+  char * ARES_NUL_TERMINATED services;
+  char * ARES_NUL_TERMINATED regexp;
+  char * ARES_NUL_TERMINATED replacement;
 } ares_dns_naptr_t;
 
 typedef struct {
   unsigned short opt;
-  unsigned char *val;
-  size_t         val_len;
+  unsigned char * ARES_COUNTED_BY(val_len) val;
+  size_t                                   val_len;
 } ares_dns_optval_t;
 
 typedef struct {
@@ -399,19 +408,19 @@ typedef struct {
 
 typedef struct {
   unsigned short priority;
-  char          *target;
+  char * ARES_NUL_TERMINATED target;
   ares_array_t  *params; /*!< Type is ares_dns_optval_t */
 } ares_dns_svcb_t;
 
 typedef struct {
   unsigned short priority;
   unsigned short weight;
-  char          *target;
+  char * ARES_NUL_TERMINATED target;
 } ares_dns_uri_t;
 
 typedef struct {
   unsigned char  critical;
-  char          *tag;
+  char * ARES_NUL_TERMINATED tag;
   unsigned char *value;
   size_t         value_len;
 } ares_dns_caa_t;
@@ -427,7 +436,7 @@ typedef struct {
 /*! DNS RR data structure */
 struct ares_dns_rr {
   ares_dns_record_t  *parent;
-  char               *name;
+  char * ARES_NUL_TERMINATED name;
   ares_dns_rec_type_t type;
   ares_dns_class_t    rclass;
   unsigned int        ttl;

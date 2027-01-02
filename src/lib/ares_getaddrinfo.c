@@ -60,14 +60,15 @@
 
 struct host_query {
   ares_channel_t            *channel;
-  char                      *name;
+  char * ARES_NUL_TERMINATED name;
   unsigned short             port; /* in host order */
   ares_addrinfo_callback     callback;
   void                      *arg;
   struct ares_addrinfo_hints hints;
   int    sent_family; /* this family is what was is being used */
   size_t timeouts;    /* number of timeouts we saw for this request */
-  char  *lookups; /* Duplicate memory from channel because of ares_reinit() */
+  char * ARES_NUL_TERMINATED
+    lookups; /* Duplicate memory from channel because of ares_reinit() */
   const char *remaining_lookups; /* types of lookup we need to perform ("fb" by
                                     default, file and dns respectively) */
 
@@ -182,7 +183,7 @@ void ares_addrinfo_cat_nodes(struct ares_addrinfo_node **head,
 static unsigned short lookup_service(const char *service, int flags)
 {
   const char     *proto;
-  struct servent *sep;
+  struct servent * ARES_SINGLE sep;
 #ifdef HAVE_GETSERVBYNAME_R
   struct servent se;
   char           tmpbuf[4096];
@@ -208,21 +209,24 @@ static unsigned short lookup_service(const char *service, int flags)
       sep = NULL; /* LCOV_EXCL_LINE: buffer large so this never fails */
     }
 #  elif GETSERVBYNAME_R_ARGS == 5
-    sep = getservbyname_r(service, proto, &se, (void *)tmpbuf, sizeof(tmpbuf));
+    sep = ARES_SET_SINGLE(
+      struct servent *,
+      getservbyname_r(service, proto, &se, (void *)tmpbuf, sizeof(tmpbuf)));
 #  elif GETSERVBYNAME_R_ARGS == 4
     if (getservbyname_r(service, proto, &se, (void *)tmpbuf) != 0) {
       sep = NULL;
     }
 #  else
     /* Lets just hope the OS uses TLS! */
-    sep = getservbyname(service, proto);
+    sep = ARES_SET_SINGLE(struct servent *, getservbyname(service, proto));
 #  endif
 #else
     /* Lets just hope the OS uses TLS! */
 #  if (defined(NETWARE) && !defined(__NOVELL_LIBC__))
-    sep = getservbyname(service, (char *)proto);
+    sep =
+      ARES_SET_SINGLE(struct servent *, getservbyname(service, (char *)proto));
 #  else
-    sep = getservbyname(service, proto);
+    sep = ARES_SET_SINGLE(struct servent *, getservbyname(service, proto));
 #  endif
 #endif
     return (sep ? ntohs((unsigned short)sep->s_port) : 0);
@@ -269,11 +273,11 @@ static ares_bool_t fake_addrinfo(const char *name, unsigned short port,
                                  ares_addrinfo_callback callback, void *arg)
 {
   struct ares_addrinfo_cname *cname;
-  struct ares_addrinfo_cname *cnametail = NULL;
+  struct ares_addrinfo_cname * ARES_SINGLE cnametail = NULL;
   ares_status_t               status    = ARES_SUCCESS;
   ares_bool_t                 result    = ARES_FALSE;
   int                         family    = hints->ai_family;
-  struct ares_addrinfo_node  *tail      = NULL;
+  struct ares_addrinfo_node * ARES_SINGLE  tail      = NULL;
 
   if (name == NULL) {
     return ARES_FALSE; /* LCOV_EXCL_LINE: DefensiveCoding */
@@ -284,7 +288,7 @@ static ares_bool_t fake_addrinfo(const char *name, unsigned short port,
     size_t      numdots = 0;
     ares_bool_t valid   = ARES_TRUE;
     const char *p;
-    for (p = name; *p; ARES_UNSAFE_BUFFERS(p++)) {
+    for (p = ARES_STR_BOUNDS(name); *p; ARES_UNSAFE_BUFFERS(p++)) {
       if (!ares_isdigit(*p) && *p != '.') {
         valid = ARES_FALSE;
         break;
@@ -357,7 +361,7 @@ static ares_bool_t fake_addrinfo(const char *name, unsigned short port,
     }
 
     /* Duplicate the name, to avoid a constness violation. */
-    cname->name = ares_strdup(name);
+    cname->name = ARES_SET_SINGLE(char *, ares_strdup(name));
     if (!cname->name) {
       ares_freeaddrinfo(ai);
       callback(arg, ARES_ENOMEM, 0, NULL);
@@ -444,7 +448,7 @@ ares_status_t ares_is_localhost(const char *name, ares_bool_t *is_localhost)
 
 static ares_status_t file_lookup(struct host_query *hquery)
 {
-  const ares_hosts_entry_t *entry = NULL;
+  const ares_hosts_entry_t * ARES_SINGLE entry = NULL;
   ares_status_t             status;
 
   /* ".onion" names (RFC 7686) were already refused by ares_getaddrinfo_int()
@@ -521,7 +525,7 @@ static void terminate_retries(const struct host_query *hquery,
   unsigned short term_qid =
     (qid == hquery->qid_a) ? hquery->qid_aaaa : hquery->qid_a;
   const ares_channel_t *channel = hquery->channel;
-  ares_query_t         *query   = NULL;
+  ares_query_t * ARES_SINGLE query   = NULL;
 
   /* No other outstanding queries, nothing to do */
   if (!hquery->remaining) {
@@ -640,7 +644,7 @@ static ares_status_t
   ares_bool_t                passive = ARES_FALSE;
   ares_status_t              status;
   struct ares_addrinfo_node *node;
-  struct ares_addrinfo_node *tail = NULL;
+  struct ares_addrinfo_node * ARES_SINGLE tail = NULL;
 
   if (hints->ai_flags & ARES_AI_PASSIVE) {
     passive = ARES_TRUE;
@@ -840,7 +844,7 @@ void ares_getaddrinfo(ares_channel_t *channel, const char *name,
 
 static ares_bool_t next_dns_lookup(struct host_query *hquery)
 {
-  const char *name = NULL;
+  const char * ARES_NUL_TERMINATED name = NULL;
 
   if (hquery->next_name_idx >= ares_array_len(hquery->names)) {
     return ARES_FALSE;

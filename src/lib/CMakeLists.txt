@@ -63,6 +63,39 @@ IF (CARES_HAVE_UNSAFE_BUFFER_PRAGMA)
 		COMPILE_FLAGS "-Wunsafe-buffer-usage -DCARES_HAVE_UNSAFE_BUFFER_PRAGMA")
 ENDIF ()
 
+# Bounds safety: inside an ARES_UNSAFE_BUFFERS_BEGIN/END region,
+# -Wunsafe-buffer-usage can't see a wrong index or length.  clang's
+# -fbounds-safety checks every access in these files at run time and stops the
+# program before one that is out of bounds.  It is on by default if the
+# compiler supports it (the clang of Xcode does), and silently off otherwise.
+# It needs to know the size of each buffer, see include/ares_bounds_safety.h.
+# The ABI stays the same, so files can be converted one by one.  The flag is
+# set per source, never in CMAKE_C_FLAGS, because it breaks the try_compile()
+# checks.  -Wunsafe-buffer-usage is off for these files in this build, because
+# it doesn't accept the annotations in C.  The snprintf() of Apple's SDK is a
+# macro with a statement expression in this mode.
+IF (CARES_BOUNDS_SAFETY)
+	INCLUDE (CMakePushCheckState)
+	CMAKE_PUSH_CHECK_STATE (RESET)
+	SET (CMAKE_REQUIRED_FLAGS "-fbounds-safety -Wno-gnu-statement-expression-from-macro-expansion -Werror")
+	CHECK_C_SOURCE_COMPILES ("
+		#include <ptrcheck.h>
+		#include <stddef.h>
+		static int first(const int * __counted_by_or_null(n) p, size_t n) {
+			return n > 0 ? p[0] : 0;
+		}
+		int main(void) { int x = 0; return first(&x, 1); }"
+	                         CARES_HAVE_FBOUNDS_SAFETY)
+	CMAKE_POP_CHECK_STATE ()
+ENDIF ()
+IF (CARES_BOUNDS_SAFETY AND CARES_HAVE_FBOUNDS_SAFETY)
+	# The old inet_net_pton.c still uses raw pointers
+	SET (BOUNDS_SAFETY_SOURCES ${CSOURCES})
+	LIST (REMOVE_ITEM BOUNDS_SAFETY_SOURCES inet_net_pton.c)
+	SET_PROPERTY (SOURCE ${BOUNDS_SAFETY_SOURCES}
+		APPEND_STRING PROPERTY COMPILE_FLAGS " -fbounds-safety -DCARES_HAVE_BOUNDS_SAFETY -Wno-unsafe-buffer-usage -Wno-gnu-statement-expression-from-macro-expansion")
+ENDIF ()
+
 # Write ares_config.h configuration file.  This is used only for the build.
 CONFIGURE_FILE (ares_config.h.cmake ${PROJECT_BINARY_DIR}/ares_config.h)
 

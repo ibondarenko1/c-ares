@@ -54,8 +54,8 @@ CARES_EXTERN ares_status_t ares_punycode_encode_domain_buf(ares_buf_t *inbuf,
  *  \param[out] out     Output punycode encoded domain
  *  \return ARES_SUCCESS on success, or otherwise an ares_status_t error.
  */
-CARES_EXTERN ares_status_t ares_punycode_encode_domain(const char *domain,
-                                                       char      **out);
+CARES_EXTERN ares_status_t ares_punycode_encode_domain(
+  const char *domain, char * ARES_NUL_TERMINATED *out);
 
 /*! Punycode decode a domain as per RFC3492 from buf to buf.
  *
@@ -85,8 +85,8 @@ CARES_EXTERN ares_status_t ares_punycode_decode_domain_buf(ares_buf_t *inbuf,
  *  \param[out] out     Output punycode decoded domain
  *  \return ARES_SUCCESS on success, or otherwise an ares_status_t error.
  */
-CARES_EXTERN ares_status_t ares_punycode_decode_domain(const char *domain,
-                                                       char      **out);
+CARES_EXTERN ares_status_t ares_punycode_decode_domain(
+  const char *domain, char * ARES_NUL_TERMINATED *out);
 
 /*! IDNA encode a domain from buf to buf: apply the UTS #46 mapping step
  *  (nontransitional, casefolding, removing ignored codepoints, and rejecting
@@ -127,7 +127,7 @@ CARES_EXTERN ares_status_t ares_idna_encode_domain_buf(ares_buf_t *inbuf,
  *  \param[out] out     Output IDNA (punycode) encoded domain
  *  \return ARES_SUCCESS on success, or otherwise an ares_status_t error.
  */
-CARES_EXTERN ares_status_t ares_idna_encode_domain(const char *domain,
-                                                   char      **out);
+CARES_EXTERN ares_status_t
+  ares_idna_encode_domain(const char *domain, char * ARES_NUL_TERMINATED *out);
 
 #endif

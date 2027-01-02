@@ -85,7 +85,7 @@ static void dnsinfo_destroy(dnsinfo_t *dnsinfo)
 
 static ares_status_t dnsinfo_init(dnsinfo_t **dnsinfo_out)
 {
-  dnsinfo_t    *dnsinfo = NULL;
+  dnsinfo_t * ARES_SINGLE dnsinfo = NULL;
   ares_status_t status  = ARES_SUCCESS;
   size_t        i;
   const char   *searchlibs[] = {
@@ -110,17 +110,18 @@ static ares_status_t dnsinfo_init(dnsinfo_t **dnsinfo_out)
 
   for (i = 0; ARES_UNSAFE_BUFFERS(searchlibs[i]) != NULL; i++) {
     dnsinfo->handle =
-      dlopen(ARES_UNSAFE_BUFFERS(searchlibs[i]), RTLD_LAZY /* | RTLD_NOLOAD */);
+      ARES_SET_SINGLE(void *, dlopen(ARES_UNSAFE_BUFFERS(searchlibs[i]),
+                                     RTLD_LAZY /* | RTLD_NOLOAD */));
     if (dnsinfo->handle == NULL) {
       /* Fail, loop */
       continue;
     }
 
     dnsinfo->dns_configuration_copy = (dns_config_t * (*)(void))
-      dlsym(dnsinfo->handle, "dns_configuration_copy");
+      ARES_SET_SINGLE(void *, dlsym(dnsinfo->handle, "dns_configuration_copy"));
 
-    dnsinfo->dns_configuration_free = (void (*)(dns_config_t *))dlsym(
-      dnsinfo->handle, "dns_configuration_free");
+    dnsinfo->dns_configuration_free = (void (*)(dns_config_t *))ARES_SET_SINGLE(
+      void *, dlsym(dnsinfo->handle, "dns_configuration_free"));
 
     if (dnsinfo->dns_configuration_copy != NULL &&
         dnsinfo->dns_configuration_free != NULL) {
@@ -205,9 +206,16 @@ static ares_status_t read_resolver(const ares_channel_t *channel,
 
   /* Append search list */
   for (i = 0; i < resolver->n_search; i++) {
-    const char *search;
+    const char * ARES_SINGLE         ptr;
+    const char * ARES_NUL_TERMINATED search;
     /* UBSAN: copy pointer using memcpy due to misalignment */
-    memcpy(&search, ARES_UNSAFE_BUFFERS(resolver->search + i), sizeof(search));
+    memcpy(&ptr,
+           ARES_UNSAFE_BUFFERS(
+             ARES_SET_BOUNDS(char **, resolver->search,
+                             (size_t)resolver->n_search * sizeof(ptr)) +
+             i),
+           sizeof(ptr));
+    search = ARES_SET_NUL_TERMINATED(const char *, ptr);
 
     if (search_is_duplicate(sysconfig, search)) {
       continue;
@@ -232,7 +240,8 @@ static ares_status_t read_resolver(const ares_channel_t *channel,
 #  endif
 
   if (resolver->options != NULL) {
-    status = ares_sysconfig_set_options(sysconfig, resolver->options);
+    status = ares_sysconfig_set_options(
+      sysconfig, ARES_SET_NUL_TERMINATED(const char *, resolver->options));
     if (status != ARES_SUCCESS) {
       return status;
     }
@@ -256,14 +265,19 @@ static ares_status_t read_resolver(const ares_channel_t *channel,
   for (i = 0; i < resolver->n_nameserver; i++) {
     struct ares_addr       addr;
     unsigned short         addrport;
-    const struct sockaddr *sockaddr;
+    const struct sockaddr * ARES_SINGLE sockaddr;
     char                   if_name_str[256] = "";
-    const char            *if_name          = NULL;
+    const char * ARES_NUL_TERMINATED    if_name          = NULL;
     ares_sconfig_t         sc;
 
     /* UBSAN alignment workaround to fetch memory address */
-    memcpy(&sockaddr, ARES_UNSAFE_BUFFERS(resolver->nameserver + i),
-           sizeof(sockaddr));
+    memcpy(
+      &sockaddr,
+      ARES_UNSAFE_BUFFERS(
+        ARES_SET_BOUNDS(struct sockaddr **, resolver->nameserver,
+                        (size_t)resolver->n_nameserver * sizeof(sockaddr)) +
+        i),
+      sizeof(sockaddr));
 
     if (!ares_sockaddr_to_ares_addr(&addr, &addrport, sockaddr)) {
       continue;
@@ -303,13 +317,17 @@ static ares_status_t read_resolvers(const ares_channel_t *channel,
   int           i;
 
   for (i = 0; status == ARES_SUCCESS && i < nresolvers; i++) {
-    const dns_resolver_t *resolver_ptr;
+    const dns_resolver_t * ARES_SINGLE resolver_ptr;
 
     /* UBSAN doesn't like that this is unaligned, lets use memcpy to get the
      * address.  Equivalent to:
      *   resolver = resolvers[i]
      */
-    memcpy(&resolver_ptr, ARES_UNSAFE_BUFFERS(resolvers + i),
+    memcpy(&resolver_ptr,
+           ARES_UNSAFE_BUFFERS(
+             ARES_SET_BOUNDS(dns_resolver_t **, resolvers,
+                             (size_t)nresolvers * sizeof(resolver_ptr)) +
+             i),
            sizeof(resolver_ptr));
 
     status = read_resolver(channel, resolver_ptr, sysconfig);
@@ -321,8 +339,8 @@ static ares_status_t read_resolvers(const ares_channel_t *channel,
 ares_status_t ares_init_sysconfig_macos(const ares_channel_t *channel,
                                         ares_sysconfig_t     *sysconfig)
 {
-  dnsinfo_t    *dnsinfo = NULL;
-  dns_config_t *sc_dns  = NULL;
+  dnsinfo_t * ARES_SINGLE    dnsinfo = NULL;
+  dns_config_t * ARES_SINGLE sc_dns  = NULL;
   ares_status_t status  = ARES_SUCCESS;
 
   status = dnsinfo_init(&dnsinfo);

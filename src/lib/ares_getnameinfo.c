@@ -76,11 +76,11 @@ struct nameinfo_query {
 
 static void nameinfo_callback(void *arg, int status, int timeouts,
                               struct hostent *host);
-static char *lookup_service(unsigned short port, unsigned int flags, char *buf,
-                            size_t buflen);
+static char *lookup_service(unsigned short port, unsigned int flags,
+                            char * ARES_COUNTED_BY(buflen) buf, size_t buflen);
 #ifdef HAVE_STRUCT_SOCKADDR_IN6_SIN6_SCOPE_ID
 static void append_scopeid(const struct sockaddr_in6 *addr6, unsigned int flags,
-                           char *buf, size_t buflen);
+                           char * ARES_COUNTED_BY(buflen) buf, size_t buflen);
 #endif
 
 static void ares_getnameinfo_int(ares_channel_t        *channel,
@@ -227,19 +227,21 @@ static void nameinfo_callback(void *arg, int status, int timeouts,
 #ifdef HAVE_GETHOSTNAME
     if (niquery->flags & ARES_NI_NOFQDN) {
       char        buf[255] = "";
-      const char *domain;
+      const char * ARES_NUL_TERMINATED domain;
+      char * ARES_NUL_TERMINATED       h_name =
+        ARES_SET_NUL_TERMINATED(char *, host->h_name);
       if (gethostname(buf, (GETHOSTNAME_TYPE_ARG2)sizeof(buf)) != 0) {
         buf[0] = '\0';
       }
       ARES_UNSAFE_BUFFERS(buf[sizeof(buf) - 1]) = '\0';
       /* Our domain is everything from the first dot of our own name on */
-      domain = ares_strchr(buf, '.');
-      if (domain != NULL && ares_str_caseendswith(host->h_name, domain)) {
+      domain = ares_strchr(ARES_STR_FROM_ARRAY(buf), '.');
+      if (domain != NULL && ares_str_caseendswith(h_name, domain)) {
         ares_bool_t   is_ipv4_form;
         /* "10.1.1.1.example.com" must not become "10.1.1.1": that would pass
          * for an address, see ares_parse_ptr_reply_dnsrec(). */
         ares_status_t rv = ares_str_is_ipv4_form(
-          host->h_name, ares_strlen(host->h_name) - ares_strlen(domain),
+          ARES_STR_BOUNDS(h_name), ares_strlen(h_name) - ares_strlen(domain),
           &is_ipv4_form);
         if (rv != ARES_SUCCESS) {
           /* LCOV_EXCL_START: OutOfMemory */
@@ -250,13 +252,13 @@ static void nameinfo_callback(void *arg, int status, int timeouts,
           /* LCOV_EXCL_STOP */
         }
         if (!is_ipv4_form) {
-          ares_str_casestrip_suffix(host->h_name, domain);
+          ares_str_casestrip_suffix(h_name, domain);
         }
       }
     }
 #endif
     niquery->callback(niquery->arg, ARES_SUCCESS, (int)niquery->timeouts,
-                      host->h_name, service);
+                      ARES_SET_SINGLE(char *, host->h_name), service);
     ares_free(niquery);
     return;
   }
@@ -299,16 +301,16 @@ static void nameinfo_callback(void *arg, int status, int timeouts,
   ares_free(niquery);
 }
 
-static char *lookup_service(unsigned short port, unsigned int flags, char *buf,
-                            size_t buflen)
+static char *lookup_service(unsigned short port, unsigned int flags,
+                            char * ARES_COUNTED_BY(buflen) buf, size_t buflen)
 {
   const char     *proto;
-  struct servent *sep;
+  struct servent * ARES_SINGLE sep;
 #ifdef HAVE_GETSERVBYPORT_R
   struct servent se;
 #endif
   char        tmpbuf[4096];
-  const char *name;
+  const char * ARES_NUL_TERMINATED name;
   size_t      name_len;
 
   if (port) {
@@ -334,36 +336,39 @@ static char *lookup_service(unsigned short port, unsigned int flags, char *buf,
         sep = NULL; /* LCOV_EXCL_LINE: buffer large so this never fails */
       }
 #  elif GETSERVBYPORT_R_ARGS == 5
-      sep = getservbyport_r(port, proto, &se, (void *)tmpbuf, sizeof(tmpbuf));
+      sep = ARES_SET_SINGLE(
+        struct servent *,
+        getservbyport_r(port, proto, &se, (void *)tmpbuf, sizeof(tmpbuf)));
 #  elif GETSERVBYPORT_R_ARGS == 4
       if (getservbyport_r(port, proto, &se, (void *)tmpbuf) != 0) {
         sep = NULL;
       }
 #  else
       /* Lets just hope the OS uses TLS! */
-      sep = getservbyport(port, proto);
+      sep = ARES_SET_SINGLE(struct servent *, getservbyport(port, proto));
 #  endif
 #else
       /* Lets just hope the OS uses TLS! */
 #  if (defined(NETWARE) && !defined(__NOVELL_LIBC__))
-      sep = getservbyport(port, (char *)proto);
+      sep =
+        ARES_SET_SINGLE(struct servent *, getservbyport(port, (char *)proto));
 #  else
-      sep = getservbyport(port, proto);
+      sep = ARES_SET_SINGLE(struct servent *, getservbyport(port, proto));
 #  endif
 #endif
     }
     if (sep && sep->s_name) {
       /* get service name */
-      name = sep->s_name;
+      name = ARES_SET_NUL_TERMINATED(const char *, sep->s_name);
     } else {
       /* get port as a string */
       snprintf(tmpbuf, sizeof(tmpbuf), "%u", (unsigned int)ntohs(port));
-      name = tmpbuf;
+      name = ARES_STR_FROM_ARRAY(tmpbuf);
     }
     name_len = ares_strlen(name);
     if (name_len < buflen) {
       /* return it if buffer big enough */
-      memcpy(buf, name, name_len + 1);
+      memcpy(buf, ARES_STR_BOUNDS(name), name_len + 1);
     } else {
       /* avoid reusing previous one */
       buf[0] = '\0'; /* LCOV_EXCL_LINE: no real service names are too big */
@@ -376,7 +381,7 @@ static char *lookup_service(unsigned short port, unsigned int flags, char *buf,
 
 #ifdef HAVE_STRUCT_SOCKADDR_IN6_SIN6_SCOPE_ID
 static void append_scopeid(const struct sockaddr_in6 *addr6, unsigned int flags,
-                           char *buf, size_t buflen)
+                           char * ARES_COUNTED_BY(buflen) buf, size_t buflen)
 {
 #  ifdef HAVE_IF_INDEXTONAME
   int is_ll;
@@ -409,9 +414,9 @@ static void append_scopeid(const struct sockaddr_in6 *addr6, unsigned int flags,
 #  endif
   ARES_UNSAFE_BUFFERS(scope[IF_NAMESIZE]) = '\0';
 
-  ares_str_append(tmpbuf, scope, sizeof(tmpbuf));
+  ares_str_append(tmpbuf, ARES_STR_FROM_ARRAY(scope), sizeof(tmpbuf));
   /* Only append the scope id if all of it fits in the target buffer */
-  ares_str_append(buf, tmpbuf, buflen);
+  ares_str_append(buf, ARES_STR_FROM_ARRAY(tmpbuf), buflen);
 }
 #endif
 

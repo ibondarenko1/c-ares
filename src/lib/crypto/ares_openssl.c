@@ -145,9 +145,9 @@ static size_t ares_ossl_load_cadir(X509_STORE *store, OSSL_LIB_CTX *libctx,
                                    const char *path)
 {
 #    ifdef HAVE_DIRENT_H
-  DIR           *dir;
+  DIR * ARES_SINGLE        dir;
   struct dirent *ent;
-  ares_buf_t    *buf   = NULL;
+  ares_buf_t * ARES_SINGLE buf   = NULL;
   size_t         count = 0;
   size_t         prefix_len;
 
@@ -162,29 +162,34 @@ static size_t ares_ossl_load_cadir(X509_STORE *store, OSSL_LIB_CTX *libctx,
   }
   prefix_len = ares_buf_len(buf);
 
-  dir = opendir(path);
+  dir = ARES_SET_SINGLE(DIR *, opendir(path));
   if (dir == NULL) {
     goto done; /* LCOV_EXCL_LINE: UntestablePath */
   }
 
-  while ((ent = readdir(dir)) != NULL) {
+  while ((ent = ARES_SET_SINGLE(struct dirent *, readdir(dir))) != NULL) {
     const unsigned char *fullpath;
     size_t               len;
 
-    if (ares_streq(ent->d_name, ".") || ares_streq(ent->d_name, "..")) {
+    if (ares_streq(ARES_STR_FROM_ARRAY(ent->d_name), ".") ||
+        ares_streq(ARES_STR_FROM_ARRAY(ent->d_name), "..")) {
       continue;
     }
 
     /* dir + '/' + name + NUL terminator */
     if (ares_buf_truncate(buf, prefix_len) != ARES_SUCCESS ||
-        ares_buf_append_str(buf, ent->d_name) != ARES_SUCCESS ||
+        ares_buf_append_str(buf, ARES_STR_FROM_ARRAY(ent->d_name)) !=
+          ARES_SUCCESS ||
         ares_buf_append_byte(buf, 0) != ARES_SUCCESS) {
       break; /* LCOV_EXCL_LINE: OutOfMemory */
     }
     fullpath = ares_buf_peek(buf, &len);
 
     /* Non-regular entries and files without certificates are skipped */
-    if (ares_ossl_load_cafile(store, libctx, (const char *)fullpath)) {
+    if (ares_ossl_load_cafile(
+          store, libctx,
+          ARES_STR_FROM_BUF((const char *)fullpath,
+                            (const char *)fullpath + len - 1))) {
       count++;
     }
   }
@@ -211,7 +216,7 @@ static ares_status_t ares_ossl_load_ca_paths(X509_STORE   *store,
                                              const char   *files,
                                              const char   *dirs)
 {
-  ares_array_t *arr = NULL;
+  ares_array_t * ARES_SINGLE arr = NULL;
   size_t        i;
   ares_bool_t   loaded = ARES_FALSE;
   ares_status_t status;
@@ -246,8 +251,9 @@ static ares_status_t ares_ossl_load_ca_paths(X509_STORE   *store,
 ares_status_t ares_tlsimp_load_ca_paths(ares_cryptoimp_ctx_t *ctx,
                                         const char *files, const char *dirs)
 {
-  return ares_ossl_load_ca_paths(SSL_CTX_get_cert_store(ctx->sslctx),
-                                 ctx->libctx, files, dirs);
+  return ares_ossl_load_ca_paths(
+    ARES_SET_SINGLE(X509_STORE *, SSL_CTX_get_cert_store(ctx->sslctx)),
+    ctx->libctx, files, dirs);
 }
 #  endif
 
@@ -261,7 +267,7 @@ static ares_bool_t ares_ossl_store_add_der(X509_STORE          *store,
 {
   /* Allocated first so the certificate belongs to libctx; d2i_X509() frees
    * it and clears the pointer on failure */
-  X509       *x509  = X509_new_ex(libctx, NULL);
+  X509 * ARES_SINGLE x509  = ARES_SET_SINGLE(X509 *, X509_new_ex(libctx, NULL));
   ares_bool_t added = ARES_FALSE;
 
   if (x509 == NULL) {
@@ -282,7 +288,7 @@ static ares_status_t ares_ossl_load_caroots(X509_STORE   *store,
                                             OSSL_LIB_CTX *libctx,
                                             ares_bool_t   ignore_env)
 {
-  CFArrayRef  anchors;
+  CFArrayRef ARES_SINGLE anchors;
   OSStatus    ret;
   CFIndex     i;
   CFIndex     num;
@@ -297,23 +303,27 @@ static ares_status_t ares_ossl_load_caroots(X509_STORE   *store,
 
   num = CFArrayGetCount(anchors);
   for (i = 0; i < num; i++) {
-    const void       *ptr = CFArrayGetValueAtIndex(anchors, i);
+    const void * ARES_SINGLE ptr =
+      ARES_SET_SINGLE(const void *, CFArrayGetValueAtIndex(anchors, i));
     /* CFArrayGetValueAtIndex() returns const void * because CoreFoundation
      * containers store every element that way, but SecCertificateRef is a
      * non-const pointer type.  The certificate is only read here.  A direct
      * cast would trip -Wcast-qual, so go through an integer, as
      * ares_set_socket_functions.c does. */
-    SecCertificateRef cr = (SecCertificateRef)((void *)((size_t)ptr));
-    CFDataRef         dref;
+    SecCertificateRef ARES_SINGLE cr =
+      ARES_SET_SINGLE(SecCertificateRef, (size_t)ptr);
+    CFDataRef ARES_SINGLE dref;
 
-    dref = SecCertificateCopyData(cr);
+    dref = ARES_SET_SINGLE(CFDataRef, SecCertificateCopyData(cr));
     if (dref == NULL) {
       continue; /* LCOV_EXCL_LINE: UntestablePath */
     }
 
     /* DER-encoded.  CFDataGetLength() returns a CFIndex, which is a long. */
-    if (ares_ossl_store_add_der(store, libctx, CFDataGetBytePtr(dref),
-                                CFDataGetLength(dref))) {
+    if (ares_ossl_store_add_der(
+          store, libctx,
+          ARES_SET_SINGLE(const unsigned char *, CFDataGetBytePtr(dref)),
+          CFDataGetLength(dref))) {
       count++;
     }
     CFRelease(dref);
@@ -475,7 +485,7 @@ static ares_status_t ares_ossl_load_caroots(X509_STORE   *store,
 /*! Number of objects (certificates and CRLs) loaded into a store */
 static size_t ares_ossl_store_count(X509_STORE *store)
 {
-  STACK_OF(X509_OBJECT) * objs;
+  STACK_OF(X509_OBJECT) * ARES_SINGLE objs;
   int cnt;
 
 #    if OPENSSL_VERSION_NUMBER >= 0x30300000L
@@ -487,7 +497,8 @@ static size_t ares_ossl_store_count(X509_STORE *store)
   cnt = sk_X509_OBJECT_num(objs);
   sk_X509_OBJECT_pop_free(objs, X509_OBJECT_free);
 #    else
-  objs = X509_STORE_get0_objects(store);
+  objs =
+    ARES_SET_SINGLE(STACK_OF(X509_OBJECT) *, X509_STORE_get0_objects(store));
   cnt  = sk_X509_OBJECT_num(objs);
 #    endif
   return cnt > 0 ? (size_t)cnt : 0;
@@ -527,7 +538,9 @@ static ares_status_t ares_ossl_load_caroots(X509_STORE   *store,
   before = ares_ossl_store_count(store);
   if (ignore_env) {
     /* The same built-in locations, without the variables that override them */
-    (void)ares_ossl_load_cafile(store, libctx, X509_get_default_cert_file());
+    (void)ares_ossl_load_cafile(
+      store, libctx,
+      ARES_SET_NUL_TERMINATED(const char *, X509_get_default_cert_file()));
     (void)X509_STORE_load_path(store, X509_get_default_cert_dir());
   } else {
     (void)X509_STORE_set_default_paths_ex(store, libctx, NULL);
@@ -541,8 +554,11 @@ static ares_status_t ares_ossl_load_caroots(X509_STORE   *store,
    * the system.  It must not add to trust anchors chosen through the
    * environment: nothing being loaded yet can also mean a directory, which is
    * only read on lookup, or an unusable file. */
-  if (!ignore_env && (ares_getenv(X509_get_default_cert_file_env()) != NULL ||
-                      ares_getenv(X509_get_default_cert_dir_env()) != NULL)) {
+  if (!ignore_env &&
+      (ares_getenv(ARES_SET_NUL_TERMINATED(
+         const char *, X509_get_default_cert_file_env())) != NULL ||
+       ares_getenv(ARES_SET_NUL_TERMINATED(
+         const char *, X509_get_default_cert_dir_env())) != NULL)) {
     return ARES_ENOTFOUND;
   }
 
@@ -551,13 +567,13 @@ static ares_status_t ares_ossl_load_caroots(X509_STORE   *store,
 #  endif
 
 /*! Add the PEM certificates to the store.  Sets count to the number added. */
-static ares_status_t ares_ossl_store_add_pem(X509_STORE          *store,
-                                             OSSL_LIB_CTX        *libctx,
-                                             const unsigned char *pem,
-                                             size_t len, size_t *count)
+static ares_status_t
+  ares_ossl_store_add_pem(X509_STORE *store, OSSL_LIB_CTX *libctx,
+                          const unsigned char * ARES_COUNTED_BY(len) pem,
+                          size_t len, size_t *count)
 {
-  ares_buf_t          *buf;
-  const unsigned char *block     = NULL;
+  ares_buf_t * ARES_SINGLE          buf;
+  const unsigned char * ARES_SINGLE block     = NULL;
   size_t               block_len = 0;
   ares_status_t        status    = ARES_SUCCESS;
 
@@ -574,8 +590,10 @@ static ares_status_t ares_ossl_store_add_pem(X509_STORE          *store,
   while (ares_tls_pem_next_cert(buf, &block, &block_len)) {
     /* Allocated first so the certificate belongs to the private library
      * context.  A failed decode frees it and clears the pointer. */
-    X509 *x509 = X509_new_ex(libctx, NULL);
-    BIO  *bio  = BIO_new_mem_buf(block, (int)block_len);
+    X509 * ARES_SINGLE x509 =
+      ARES_SET_SINGLE(X509 *, X509_new_ex(libctx, NULL));
+    BIO * ARES_SINGLE bio =
+      ARES_SET_SINGLE(BIO *, BIO_new_mem_buf(block, (int)block_len));
 
     if (x509 == NULL || bio == NULL) {
       X509_free(x509);      /* LCOV_EXCL_LINE: OutOfMemory */
@@ -597,19 +615,20 @@ static ares_status_t ares_ossl_store_add_pem(X509_STORE          *store,
   return status;
 }
 
-ares_status_t ares_tlsimp_set_cadata(ares_cryptoimp_ctx_t *ctx,
-                                     const unsigned char *pem, size_t len,
-                                     ares_bool_t exclusive, size_t *count)
+ares_status_t
+  ares_tlsimp_set_cadata(ares_cryptoimp_ctx_t                      *ctx,
+                         const unsigned char * ARES_COUNTED_BY(len) pem,
+                         size_t len, ares_bool_t exclusive, size_t *count)
 {
   ares_status_t status;
-  X509_STORE   *store;
+  X509_STORE * ARES_SINGLE store;
 
   *count = 0;
 
   /* Certificates can't be taken out of a store.  Fill a new one and replace the
    * current one when nothing can fail any more, so that a failed call doesn't
    * change anything. */
-  store = X509_STORE_new();
+  store = ARES_SET_SINGLE(X509_STORE *, X509_STORE_new());
   if (store == NULL) {
     return ARES_ENOMEM; /* LCOV_EXCL_LINE: OutOfMemory */
   }
@@ -660,7 +679,7 @@ void ares_cryptoimp_reinit_after_restore(ares_cryptoimp_ctx_t *ctx,
                                          const unsigned char  *seed,
                                          size_t                seed_len)
 {
-  EVP_RAND_CTX *primary;
+  EVP_RAND_CTX * ARES_SINGLE primary;
 
   /* A VM or checkpoint restore keeps the same PID, so OpenSSL's fork
    * detection does not fire on this private OSSL_LIB_CTX.  Best-effort reseed
@@ -670,7 +689,7 @@ void ares_cryptoimp_reinit_after_restore(ares_cryptoimp_ctx_t *ctx,
    * Bracket with ERR_set_mark()/ERR_pop_to_mark() so host application errors
    * on the calling thread are preserved. */
   ERR_set_mark();
-  primary = RAND_get0_primary(ctx->libctx);
+  primary = ARES_SET_SINGLE(EVP_RAND_CTX *, RAND_get0_primary(ctx->libctx));
   if (primary != NULL) {
     (void)EVP_RAND_reseed(primary, 0, NULL, 0, seed, seed_len);
   }
@@ -680,13 +699,13 @@ void ares_cryptoimp_reinit_after_restore(ares_cryptoimp_ctx_t *ctx,
 ares_bool_t ares_tlsimp_drbg_reseed_counter(const ares_cryptoimp_ctx_t *ctx,
                                             unsigned int               *counter)
 {
-  EVP_RAND_CTX *primary;
+  EVP_RAND_CTX * ARES_SINGLE primary;
   OSSL_PARAM    params[2];
   unsigned int  val = 0;
   ares_bool_t   ok  = ARES_FALSE;
 
   ERR_set_mark();
-  primary = RAND_get0_primary(ctx->libctx);
+  primary = ARES_SET_SINGLE(EVP_RAND_CTX *, RAND_get0_primary(ctx->libctx));
   if (primary != NULL) {
     /* Populate OSSL_PARAM directly rather than via OSSL_PARAM_construct_*() to
      * stay clean under -Waggregate-return. */
@@ -707,7 +726,7 @@ ares_bool_t ares_tlsimp_drbg_reseed_counter(const ares_cryptoimp_ctx_t *ctx,
 static int ares_ossl_bio_read_ex(BIO *b, char *buf, size_t len,
                                  size_t *readbytes)
 {
-  ares_tls_t *tls = BIO_get_data(b);
+  ares_tls_t * ARES_SINGLE tls = ARES_SET_SINGLE(ares_tls_t *, BIO_get_data(b));
   BIO_clear_retry_flags(b);
 
   /* SSL_connect() only returns once the handshake needs something it doesn't
@@ -719,7 +738,8 @@ static int ares_ossl_bio_read_ex(BIO *b, char *buf, size_t len,
     return 0;
   }
 
-  tls->last_io_error = ares_conn_read_raw(tls->conn, buf, len, readbytes);
+  tls->last_io_error = ares_conn_read_raw(
+    tls->conn, ARES_SET_BOUNDS(void *, buf, len), len, readbytes);
   if (tls->last_io_error == ARES_CONN_ERR_SUCCESS) {
     if (tls->state != ARES_TLS_STATE_ESTABLISHED) {
       tls->handshake_bytes += *readbytes;
@@ -742,14 +762,15 @@ static int ares_ossl_bio_read_ex(BIO *b, char *buf, size_t len,
  * failure only noticed on the next one. */
 static int ares_ossl_bio_write(BIO *b, const char *buf, int len)
 {
-  ares_tls_t *tls     = BIO_get_data(b);
+  ares_tls_t * ARES_SINGLE tls = ARES_SET_SINGLE(ares_tls_t *, BIO_get_data(b));
   size_t      written = 0;
   /* A stale retry bit from a prior WOULDBLOCK would turn a fatal error below
    * into SSL_ERROR_WANT_WRITE.  BIO_write() never passes a negative len. */
   BIO_clear_retry_flags(b);
 
-  tls->last_io_error =
-    ares_conn_write_raw(tls->conn, buf, (size_t)len, &written);
+  tls->last_io_error = ares_conn_write_raw(
+    tls->conn, ARES_SET_BOUNDS(const void *, buf, (size_t)len), (size_t)len,
+    &written);
   if (tls->last_io_error == ARES_CONN_ERR_SUCCESS) {
     return (int)written;
   }
@@ -780,12 +801,13 @@ static int ares_ossl_bio_create(BIO *b)
 
 static BIO_METHOD *ares_ossl_create_bio_method(void)
 {
-  BIO_METHOD *bio_method;
+  BIO_METHOD * ARES_SINGLE bio_method;
 
   /* A fixed type, not BIO_get_new_index(): OpenSSL hands out only ~127
    * dynamic indices per process and never returns them.  The type is only a
    * label; it does not affect dispatch. */
-  bio_method = BIO_meth_new(BIO_TYPE_SOURCE_SINK, "c-ares tls io glue");
+  bio_method = ARES_SET_SINGLE(
+    BIO_METHOD *, BIO_meth_new(BIO_TYPE_SOURCE_SINK, "c-ares tls io glue"));
   if (bio_method == NULL) {
     return NULL; /* LCOV_EXCL_LINE: OutOfMemory */
   }
@@ -801,7 +823,8 @@ static BIO_METHOD *ares_ossl_create_bio_method(void)
 static int ares_ossl_sslsess_new_cb(SSL *ssl, SSL_SESSION *sess)
 {
   /* Set by ares_tlsimp_create() before any handshake can run */
-  ares_tls_t *tls = SSL_get_app_data(ssl);
+  ares_tls_t * ARES_SINGLE tls =
+    ARES_SET_SINGLE(ares_tls_t *, SSL_get_app_data(ssl));
 
   /* A ticket issued on a resumed connection doesn't extend the lifetime */
   if (ares_tls_session_insert(tls->ctx->crypto, tls->conn, sess,
@@ -816,7 +839,8 @@ static int ares_ossl_sslsess_new_cb(SSL *ssl, SSL_SESSION *sess)
 
 static void ares_ossl_sslsess_remove_cb(SSL_CTX *ctx, SSL_SESSION *sess)
 {
-  ares_cryptoimp_ctx_t *crypto_ctx = SSL_CTX_get_app_data(ctx);
+  ares_cryptoimp_ctx_t * ARES_SINGLE crypto_ctx =
+    ARES_SET_SINGLE(ares_cryptoimp_ctx_t *, SSL_CTX_get_app_data(ctx));
 
   ares_tls_session_remove(crypto_ctx->crypto, sess);
 }
@@ -839,20 +863,22 @@ ares_status_t ares_cryptoimp_ctx_init(ares_cryptoimp_ctx_t **ctx,
    * and each thread that used it must call OPENSSL_thread_stop_ex() before it
    * is freed (see ares_cryptoimp_thread_cleanup(), done on the event thread).
    * Switch to the default (NULL) library context if FIPS is required. */
-  (*ctx)->libctx = OSSL_LIB_CTX_new();
+  (*ctx)->libctx = ARES_SET_SINGLE(OSSL_LIB_CTX *, OSSL_LIB_CTX_new());
   if ((*ctx)->libctx == NULL) {
     /* Also fails when the process runs out of pthread keys: OpenSSL before
      * 3.6 takes three per library context, and musl allows only 128 */
     status = ARES_ENOMEM; /* LCOV_EXCL_LINE: UntestablePath */
     goto done;            /* LCOV_EXCL_LINE: UntestablePath */
   }
-  (*ctx)->default_provider = OSSL_PROVIDER_load((*ctx)->libctx, "default");
+  (*ctx)->default_provider = ARES_SET_SINGLE(
+    OSSL_PROVIDER *, OSSL_PROVIDER_load((*ctx)->libctx, "default"));
   if ((*ctx)->default_provider == NULL) {
     status = ARES_ENOMEM; /* LCOV_EXCL_LINE: OutOfMemory */
     goto done;            /* LCOV_EXCL_LINE: OutOfMemory */
   }
 
-  (*ctx)->sslctx = SSL_CTX_new_ex((*ctx)->libctx, NULL, TLS_client_method());
+  (*ctx)->sslctx = ARES_SET_SINGLE(
+    SSL_CTX *, SSL_CTX_new_ex((*ctx)->libctx, NULL, TLS_client_method()));
   if ((*ctx)->sslctx == NULL) {
     status = ARES_ENOMEM; /* LCOV_EXCL_LINE: OutOfMemory */
     goto done;            /* LCOV_EXCL_LINE: OutOfMemory */
@@ -860,9 +886,9 @@ ares_status_t ares_cryptoimp_ctx_init(ares_cryptoimp_ctx_t **ctx,
 
   /* Missing trust anchors are not fatal (minimal containers often have none):
    * a connection that needs verification fails at connect time instead */
-  (void)ares_ossl_load_caroots(SSL_CTX_get_cert_store((*ctx)->sslctx),
-                               (*ctx)->libctx,
-                               ares_crypto_ctx_get_ignore_env(crypto));
+  (void)ares_ossl_load_caroots(
+    ARES_SET_SINGLE(X509_STORE *, SSL_CTX_get_cert_store((*ctx)->sslctx)),
+    (*ctx)->libctx, ares_crypto_ctx_get_ignore_env(crypto));
 
   SSL_CTX_set_app_data((*ctx)->sslctx, *ctx);
   SSL_CTX_set_min_proto_version((*ctx)->sslctx, TLS1_2_VERSION);
@@ -937,7 +963,7 @@ static int ares_ossl_set_peer_dnsname(SSL *ssl, const char *name)
 /*! Offer DNS over TLS as the only ALPN protocol. */
 static ares_status_t ares_ossl_offer_alpn(SSL *ssl)
 {
-  ares_buf_t          *buf = ares_buf_create();
+  ares_buf_t * ARES_SINGLE buf = ares_buf_create();
   const unsigned char *list;
   size_t               len = 0;
   ares_status_t        status;
@@ -968,7 +994,8 @@ done:
  *  in the session cache. */
 static ares_bool_t ares_ossl_session_cert_valid(SSL_SESSION *sess)
 {
-  const X509 *cert = SSL_SESSION_get0_peer(sess);
+  const X509 * ARES_SINGLE cert =
+    ARES_SET_SINGLE(const X509 *, SSL_SESSION_get0_peer(sess));
   int         days = 0;
   int         secs = 0;
 
@@ -987,9 +1014,9 @@ ares_status_t ares_tlsimp_create(ares_tls_t          **tls,
 {
   ares_status_t status = ARES_SUCCESS;
   ares_tls_t   *state;
-  BIO          *bio;
-  SSL_SESSION  *sess;
-  const char   *auth_name;
+  BIO * ARES_SINGLE                bio;
+  SSL_SESSION * ARES_SINGLE        sess;
+  const char * ARES_NUL_TERMINATED auth_name;
 
   state = ares_malloc_zero(sizeof(*state));
   if (state == NULL) {
@@ -1002,13 +1029,13 @@ ares_status_t ares_tlsimp_create(ares_tls_t          **tls,
   ares_tvnow(&state->full_expire);
   ares_timeval_add(&state->full_expire, ARES_OSSL_SESSION_LIFETIME_MS);
 
-  state->ssl = SSL_new(crypto_ctx->sslctx);
+  state->ssl = ARES_SET_SINGLE(SSL *, SSL_new(crypto_ctx->sslctx));
   if (state->ssl == NULL) {
     status = ARES_ENOMEM; /* LCOV_EXCL_LINE: OutOfMemory */
     goto done;            /* LCOV_EXCL_LINE: OutOfMemory */
   }
 
-  bio = BIO_new(crypto_ctx->bio_method);
+  bio = ARES_SET_SINGLE(BIO *, BIO_new(crypto_ctx->bio_method));
   if (bio == NULL) {
     status = ARES_ENOMEM; /* LCOV_EXCL_LINE: OutOfMemory */
     goto done;            /* LCOV_EXCL_LINE: OutOfMemory */
@@ -1077,7 +1104,8 @@ ares_status_t ares_tlsimp_create(ares_tls_t          **tls,
      * yet, and if it was lost rather than shut down, freeing it marks its
      * session non-resumable.  That must not happen during this handshake.  No
      * copy or an unusable session just means a full handshake. */
-    SSL_SESSION *copy = SSL_SESSION_dup(sess);
+    SSL_SESSION * ARES_SINGLE copy =
+      ARES_SET_SINGLE(SSL_SESSION *, SSL_SESSION_dup(sess));
     if (copy != NULL) {
       (void)SSL_set_session(state->ssl, copy);
       SSL_SESSION_free(copy);
@@ -1156,10 +1184,11 @@ ares_conn_err_t ares_tlsimp_connect(ares_tls_t *tls)
   rv = SSL_connect(tls->ssl);
   if (rv == 1) {
     if (tls->conn->flags & ARES_CONN_FLAG_DESIGNATED) {
-      const unsigned char *protocol;
+      const unsigned char * ARES_SINGLE protocol;
       unsigned int         len;
       SSL_get0_alpn_selected(tls->ssl, &protocol, &len);
-      if (!ares_tls_alpn_valid(protocol, len)) {
+      if (!ares_tls_alpn_valid(
+            ARES_SET_BOUNDS(const unsigned char *, protocol, len), len)) {
         tls->state = ARES_TLS_STATE_ERROR;
         return ARES_CONN_ERR_SECURITY;
       }
@@ -1316,7 +1345,8 @@ ares_bool_t ares_tlsimp_earlydata_accepted(ares_tls_t *tls)
 
 size_t ares_tlsimp_get_earlydata_size(ares_tls_t *tls)
 {
-  const SSL_SESSION *sess = SSL_get0_session(tls->ssl);
+  const SSL_SESSION * ARES_SINGLE sess =
+    ARES_SET_SINGLE(const SSL_SESSION *, SSL_get0_session(tls->ssl));
 
   if (sess == NULL) {
     return 0;

@@ -42,7 +42,7 @@ ares_tls_verify_t ares_tls_verify_resolve_default(ares_tls_verify_t verify,
 
 const char *ares_tls_auth_name(const ares_tls_config_t *cfg)
 {
-  return cfg->hostname[0] != 0 ? cfg->hostname : NULL;
+  return cfg->hostname[0] != 0 ? ARES_STR_FROM_ARRAY(cfg->hostname) : NULL;
 }
 
 ares_tls_tier_t ares_tls_tier(const ares_tls_config_t *cfg)
@@ -73,7 +73,8 @@ ares_bool_t ares_tls_config_match(const ares_tls_config_t *a,
                                       ares_tls_auth_name(b) != NULL)) {
     return ARES_FALSE;
   }
-  return ares_strcaseeq(a->hostname, b->hostname);
+  return ares_strcaseeq(ARES_STR_FROM_ARRAY(a->hostname),
+                        ARES_STR_FROM_ARRAY(b->hostname));
 }
 
 ares_status_t ares_conn_tls_create(ares_conn_t *conn)

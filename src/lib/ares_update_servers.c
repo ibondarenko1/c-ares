@@ -145,7 +145,8 @@ static size_t ares_word_common_prefix_len(unsigned int a, unsigned int b)
   return i;
 }
 
-const unsigned char *ares_addr_bytes(const struct ares_addr *addr, size_t *len)
+const unsigned char * ARES_COUNTED_BY(*len)
+ares_addr_bytes(const struct ares_addr *addr, size_t *len)
 {
   *len = 0;
 
@@ -303,10 +304,10 @@ static ares_status_t ares_sconfig_tls_query_keys_known(const ares_uri_t *uri)
 static ares_status_t parse_nameserver_uri(ares_buf_t     *buf,
                                           ares_sconfig_t *sconfig)
 {
-  ares_uri_t   *uri    = NULL;
+  ares_uri_t * ARES_SINGLE         uri    = NULL;
   ares_status_t status = ARES_SUCCESS;
-  const char   *port;
-  const char   *trust_ad;
+  const char * ARES_NUL_TERMINATED port;
+  const char * ARES_NUL_TERMINATED trust_ad;
   char         *ll_scope;
   char          hoststr[256];
   size_t        addrlen;
@@ -342,22 +343,26 @@ static ares_status_t parse_nameserver_uri(ares_buf_t     *buf,
   }
 
   ares_strcpy(hoststr, ares_uri_get_host(uri), sizeof(hoststr));
-  ll_scope = ares_strchr_mut(hoststr, '%');
+  ll_scope =
+    ARES_STR_BOUNDS(ares_strchr_mut(ARES_STR_FROM_ARRAY(hoststr), '%'));
   if (ll_scope != NULL) {
     *ll_scope = 0;
     ARES_UNSAFE_BUFFERS(ll_scope++);
     /* Refuse a name that does not fit, as parse_nameserver() does.  A shortened
      * copy could name some other interface. */
-    if (ares_strlen(ll_scope) >= sizeof(sconfig->ll_iface)) {
+    if (ares_strlen(ARES_STR_FROM_ARRAY(ll_scope)) >=
+        sizeof(sconfig->ll_iface)) {
       status = ARES_EBADSTR;
       goto done;
     }
-    ares_strcpy(sconfig->ll_iface, ll_scope, sizeof(sconfig->ll_iface));
+    ares_strcpy(sconfig->ll_iface, ARES_STR_FROM_ARRAY(ll_scope),
+                sizeof(sconfig->ll_iface));
   }
 
   /* Convert ip address from string to network byte order */
   sconfig->addr.family = AF_UNSPEC;
-  if (ares_dns_pton(hoststr, &sconfig->addr, &addrlen) == NULL) {
+  if (ares_dns_pton(ARES_STR_FROM_ARRAY(hoststr), &sconfig->addr, &addrlen) ==
+      NULL) {
     status = ARES_EBADSTR;
     goto done;
   }
@@ -388,8 +393,10 @@ static ares_status_t parse_nameserver_uri(ares_buf_t     *buf,
   }
 
   if (sconfig->tls.use_tls) {
-    const char *hostname = ares_uri_get_query_key(uri, "hostname");
-    const char *verify   = ares_uri_get_query_key(uri, "verify");
+    const char * ARES_NUL_TERMINATED hostname =
+      ares_uri_get_query_key(uri, "hostname");
+    const char * ARES_NUL_TERMINATED verify =
+      ares_uri_get_query_key(uri, "verify");
 
     status = ares_sconfig_tls_query_keys_known(uri);
     if (status != ARES_SUCCESS) {
@@ -412,14 +419,15 @@ static ares_status_t parse_nameserver_uri(ares_buf_t     *buf,
       /* Use a fully-qualified name without its trailing dot, as SNI (RFC 6066
        * section 3) and certificate dNSName entries carry none.  Only one dot
        * is stripped; another is an empty label, rejected below. */
-      ares_str_casestrip_suffix(sconfig->tls.hostname, ".");
+      ares_str_casestrip_suffix(ARES_STR_FROM_ARRAY(sconfig->tls.hostname),
+                                ".");
 
       /* The authentication domain name (RFC 7858, RFC 8310 section 8) must be
        * an LDH hostname (RFC 1123 section 2.1, RFC 952) of at least two
        * labels, as OpenSSL 4's SSL_set1_dnsname() requires, so every backend
        * behaves the same.  The case is kept: verification ignores it. */
-      status =
-        ares_dns_name_validate_ldh_hostname(sconfig->tls.hostname, &num_labels);
+      status = ares_dns_name_validate_ldh_hostname(
+        ARES_STR_FROM_ARRAY(sconfig->tls.hostname), &num_labels);
       if (status == ARES_ENOMEM) {
         goto done; /* LCOV_EXCL_LINE: OutOfMemory */
       }
@@ -431,7 +439,8 @@ static ares_status_t parse_nameserver_uri(ares_buf_t     *buf,
       /* Not an IP literal: RFC 6066 section 3 forbids one as SNI, and
        * hostname= only matches dNSName SANs (omit hostname= to authenticate
        * the server by its IP address instead) */
-      if (ares_dns_pton(sconfig->tls.hostname, &ip, &addrlen) != NULL) {
+      if (ares_dns_pton(ARES_STR_FROM_ARRAY(sconfig->tls.hostname), &ip,
+                        &addrlen) != NULL) {
         status = ARES_EBADSTR;
         goto done;
       }
@@ -563,7 +572,8 @@ static ares_status_t parse_nameserver(ares_buf_t *buf, ares_sconfig_t *sconfig)
 
   /* Convert ip address from string to network byte order */
   sconfig->addr.family = AF_UNSPEC;
-  if (ares_dns_pton(ipaddr, &sconfig->addr, &addrlen) == NULL) {
+  if (ares_dns_pton(ARES_STR_FROM_ARRAY(ipaddr), &sconfig->addr, &addrlen) ==
+      NULL) {
     return ARES_EBADSTR;
   }
 
@@ -588,7 +598,8 @@ static ares_status_t parse_nameserver(ares_buf_t *buf, ares_sconfig_t *sconfig)
       return status;
     }
 
-    if (!ares_parse_port(portstr, &sconfig->udp_port, ARES_TRUE)) {
+    if (!ares_parse_port(ARES_STR_FROM_ARRAY(portstr), &sconfig->udp_port,
+                         ARES_TRUE)) {
       return ARES_EBADSTR;
     }
     sconfig->tcp_port = sconfig->udp_port;
@@ -652,7 +663,7 @@ static ares_status_t ares_sconfig_linklocal(const ares_channel_t *channel,
                      ll_iface));
       return ARES_ENOTFOUND;
     }
-    ares_strcpy(s->ll_iface, ifname, sizeof(s->ll_iface));
+    ares_strcpy(s->ll_iface, ARES_STR_FROM_ARRAY(ifname), sizeof(s->ll_iface));
     s->ll_scope = ll_scope;
     return ARES_SUCCESS;
   }
@@ -707,12 +718,13 @@ ares_status_t ares_sconfig_append(const ares_channel_t *channel,
    * address is ignored; a link-local address requires one to validate. */
   memset(s->ll_iface, 0, sizeof(s->ll_iface));
   if (ares_addr_is_linklocal(&s->addr)) {
-    if (ares_strlen(sconfig_entry->ll_iface) == 0) {
+    if (ares_strlen(ARES_STR_FROM_ARRAY(sconfig_entry->ll_iface)) == 0) {
       /* Silently ignore this entry, we require an interface */
       status = ARES_SUCCESS;
       goto fail;
     }
-    status = ares_sconfig_linklocal(channel, s, sconfig_entry->ll_iface);
+    status = ares_sconfig_linklocal(
+      channel, s, ARES_STR_FROM_ARRAY(sconfig_entry->ll_iface));
     /* Silently ignore this entry, we can't validate the interface */
     if (status != ARES_SUCCESS) {
       status = ARES_SUCCESS;
@@ -755,8 +767,8 @@ ares_status_t ares_sconfig_append_fromstr(const ares_channel_t *channel,
                                           ares_bool_t           ignore_invalid)
 {
   ares_status_t status = ARES_SUCCESS;
-  ares_buf_t   *buf    = NULL;
-  ares_array_t *list   = NULL;
+  ares_buf_t * ARES_SINGLE   buf    = NULL;
+  ares_array_t * ARES_SINGLE list   = NULL;
   size_t        num;
   size_t        i;
 
@@ -769,7 +781,8 @@ ares_status_t ares_sconfig_append_fromstr(const ares_channel_t *channel,
   /* On Windows, there may be more than one nameserver specified in the same
    * registry key, so we parse input as a space or comma separated list.
    */
-  buf = ares_buf_create_const((const unsigned char *)str, ares_strlen(str));
+  buf = ares_buf_create_const((const unsigned char *)ARES_STR_BOUNDS(str),
+                              ares_strlen(str));
   if (buf == NULL) {
     status = ARES_ENOMEM;
     goto done;
@@ -783,8 +796,8 @@ ares_status_t ares_sconfig_append_fromstr(const ares_channel_t *channel,
 
   num = ares_array_len(list);
   for (i = 0; i < num; i++) {
-    ares_buf_t   **bufptr = ares_array_at(list, i);
-    ares_buf_t    *entry  = *bufptr;
+    ares_buf_t ** ARES_SINGLE bufptr = ares_array_at(list, i);
+    ares_buf_t * ARES_SINGLE  entry  = *bufptr;
     ares_sconfig_t s;
 
     status = parse_nameserver_uri(entry, &s);
@@ -840,11 +853,11 @@ static unsigned short ares_sconfig_get_port(const ares_channel_t *channel,
 static ares_slist_node_t *ares_server_find(const ares_channel_t *channel,
                                            const ares_sconfig_t *s)
 {
-  ares_slist_node_t *node;
+  ares_slist_node_t * ARES_SINGLE node;
 
   for (node = ares_slist_node_first(channel->servers); node != NULL;
        node = ares_slist_node_next(node)) {
-    const ares_server_t *server = ares_slist_node_val(node);
+    const ares_server_t * ARES_SINGLE server = ares_slist_node_val(node);
 
     if (!ares_addr_equal(&server->addr, &s->addr)) {
       continue;
@@ -858,7 +871,8 @@ static ares_slist_node_t *ares_server_find(const ares_channel_t *channel,
       continue;
     }
 
-    if (!ares_streq(server->ll_iface, s->ll_iface)) {
+    if (!ares_streq(ARES_STR_FROM_ARRAY(server->ll_iface),
+                    ARES_STR_FROM_ARRAY(s->ll_iface))) {
       continue;
     }
 
@@ -875,12 +889,12 @@ static ares_bool_t ares_server_isdup(const ares_channel_t *channel,
                                      ares_llist_node_t    *s)
 {
   /* Scan backwards to see if this is a duplicate */
-  ares_llist_node_t    *prev;
-  const ares_sconfig_t *server = ares_llist_node_val(s);
+  ares_llist_node_t * ARES_SINGLE    prev;
+  const ares_sconfig_t * ARES_SINGLE server = ares_llist_node_val(s);
 
   for (prev = ares_llist_node_prev(s); prev != NULL;
        prev = ares_llist_node_prev(prev)) {
-    const ares_sconfig_t *p = ares_llist_node_val(prev);
+    const ares_sconfig_t * ARES_SINGLE p = ares_llist_node_val(prev);
 
     if (!ares_addr_equal(&server->addr, &p->addr)) {
       continue;
@@ -896,7 +910,8 @@ static ares_bool_t ares_server_isdup(const ares_channel_t *channel,
       continue;
     }
 
-    if (!ares_streq(server->ll_iface, p->ll_iface)) {
+    if (!ares_streq(ARES_STR_FROM_ARRAY(server->ll_iface),
+                    ARES_STR_FROM_ARRAY(p->ll_iface))) {
       /* The same link-local address on two interfaces is two different
        * servers, RFC 4007 section 6. */
       continue;
@@ -940,8 +955,9 @@ static ares_status_t ares_server_create(ares_channel_t       *channel,
   }
 
   /* Copy over link-local settings */
-  if (ares_strlen(sconfig->ll_iface)) {
-    ares_strcpy(server->ll_iface, sconfig->ll_iface, sizeof(server->ll_iface));
+  if (ares_strlen(ARES_STR_FROM_ARRAY(sconfig->ll_iface))) {
+    ares_strcpy(server->ll_iface, ARES_STR_FROM_ARRAY(sconfig->ll_iface),
+                sizeof(server->ll_iface));
     server->ll_scope = sconfig->ll_scope;
   }
 
@@ -975,12 +991,12 @@ done:
 static ares_bool_t ares_server_in_newconfig(const ares_server_t *server,
                                             ares_llist_t        *srvlist)
 {
-  ares_llist_node_t    *node;
+  ares_llist_node_t * ARES_SINGLE node;
   const ares_channel_t *channel = server->channel;
 
   for (node = ares_llist_node_first(srvlist); node != NULL;
        node = ares_llist_node_next(node)) {
-    const ares_sconfig_t *s = ares_llist_node_val(node);
+    const ares_sconfig_t * ARES_SINGLE s = ares_llist_node_val(node);
 
     if (!ares_addr_equal(&server->addr, &s->addr)) {
       continue;
@@ -994,7 +1010,8 @@ static ares_bool_t ares_server_in_newconfig(const ares_server_t *server,
       continue;
     }
 
-    if (!ares_streq(server->ll_iface, s->ll_iface)) {
+    if (!ares_streq(ARES_STR_FROM_ARRAY(server->ll_iface),
+                    ARES_STR_FROM_ARRAY(s->ll_iface))) {
       continue;
     }
 
@@ -1012,7 +1029,8 @@ static ares_bool_t ares_servers_remove_stale(ares_channel_t *channel,
                                              ares_llist_t   *srvlist)
 {
   ares_bool_t        stale_removed = ARES_FALSE;
-  ares_slist_node_t *snode         = ares_slist_node_first(channel->servers);
+  ares_slist_node_t * ARES_SINGLE snode =
+    ares_slist_node_first(channel->servers);
   size_t             generation    = channel->servers_generation;
 
   /* Re-read from the head each pass rather than caching the next node.
@@ -1021,7 +1039,7 @@ static ares_bool_t ares_servers_remove_stale(ares_channel_t *channel,
    * and a nested reconfiguration from one of those destroys the remaining
    * stale servers -- including whichever one a cached pointer referred to. */
   while (snode != NULL) {
-    const ares_server_t *server = ares_slist_node_val(snode);
+    const ares_server_t * ARES_SINGLE server = ares_slist_node_val(snode);
 
     if (ares_server_in_newconfig(server, srvlist)) {
       snode = ares_slist_node_next(snode);
@@ -1058,8 +1076,8 @@ ares_status_t ares_servers_update(ares_channel_t *channel,
                                   ares_llist_t   *server_list,
                                   ares_bool_t     user_specified)
 {
-  ares_llist_node_t *node;
-  ares_array_t      *created      = NULL;
+  ares_llist_node_t * ARES_SINGLE node;
+  ares_array_t * ARES_SINGLE      created      = NULL;
   size_t             idx          = 0;
   size_t             i            = 0;
   ares_status_t      status       = ARES_SUCCESS;
@@ -1092,7 +1110,7 @@ ares_status_t ares_servers_update(ares_channel_t *channel,
   /* Add new entries */
   for (node = ares_llist_node_first(server_list); node != NULL;
        node = ares_llist_node_next(node)) {
-    const ares_sconfig_t *sconfig = ares_llist_node_val(node);
+    const ares_sconfig_t * ARES_SINGLE sconfig = ares_llist_node_val(node);
 
     /* If a server has already appeared in the list of new servers, skip it. */
     if (ares_server_isdup(channel, node)) {
@@ -1100,7 +1118,7 @@ ares_status_t ares_servers_update(ares_channel_t *channel,
     }
 
     if (ares_server_find(channel, sconfig) == NULL) {
-      ares_slist_node_t **snode = NULL;
+      ares_slist_node_t ** ARES_SINGLE snode = NULL;
 
       /* Reserve the slot first so nothing can fail after the server is in
        * the list without it being tracked for rollback. */
@@ -1123,9 +1141,9 @@ ares_status_t ares_servers_update(ares_channel_t *channel,
   idx = 0;
   for (node = ares_llist_node_first(server_list); node != NULL;
        node = ares_llist_node_next(node)) {
-    const ares_sconfig_t *sconfig = ares_llist_node_val(node);
-    ares_slist_node_t    *snode;
-    ares_server_t        *server;
+    const ares_sconfig_t * ARES_SINGLE sconfig = ares_llist_node_val(node);
+    ares_slist_node_t * ARES_SINGLE    snode;
+    ares_server_t * ARES_SINGLE        server;
 
     /* If a server has already appeared in the list of new servers, skip it. */
     if (ares_server_isdup(channel, node)) {
@@ -1137,7 +1155,7 @@ ares_status_t ares_servers_update(ares_channel_t *channel,
 
     /* The interface name is part of the match, but its index may have
      * changed if the interface was recreated under the same name. */
-    if (ares_strlen(sconfig->ll_iface)) {
+    if (ares_strlen(ARES_STR_FROM_ARRAY(sconfig->ll_iface))) {
       server->ll_scope = sconfig->ll_scope;
     }
 
@@ -1181,7 +1199,7 @@ done:
     /* Newly created servers have no connections, so destruction reaches no
      * application callbacks. */
     for (i = 0; i < ares_array_len(created); i++) {
-      ares_slist_node_t **snode = ares_array_at(created, i);
+      ares_slist_node_t ** ARES_SINGLE snode = ares_array_at(created, i);
       ares_slist_node_destroy(*snode);
     }
   }
@@ -1195,7 +1213,7 @@ static ares_status_t
                                   ares_llist_t               **llist)
 {
   const struct ares_addr_node *node;
-  ares_llist_t                *s;
+  ares_llist_t * ARES_SINGLE   s;
 
   *llist = NULL;
 
@@ -1247,7 +1265,7 @@ static ares_status_t
                                   ares_llist_t                    **llist)
 {
   const struct ares_addr_port_node *node;
-  ares_llist_t                     *s;
+  ares_llist_t * ARES_SINGLE        s;
 
   *llist = NULL;
 
@@ -1297,12 +1315,14 @@ fail:
   /* LCOV_EXCL_STOP */
 }
 
-ares_status_t ares_in_addr_to_sconfig_llist(const struct in_addr *servers,
-                                            size_t                nservers,
-                                            ares_llist_t        **llist)
+ares_status_t ares_in_addr_to_sconfig_llist(
+  const struct in_addr * ARES_COUNTED_BY(nservers) servers, size_t nservers,
+  ares_llist_t **llist)
 {
+  const struct in_addr *list = ARES_SET_BOUNDS(const struct in_addr *, servers,
+                                               nservers * sizeof(*servers));
   size_t        i;
-  ares_llist_t *s;
+  ares_llist_t * ARES_SINGLE s;
 
   *llist = NULL;
 
@@ -1320,7 +1340,7 @@ ares_status_t ares_in_addr_to_sconfig_llist(const struct in_addr *servers,
     }
 
     sconfig->addr.family = AF_INET;
-    memcpy(&sconfig->addr.addr.addr4, ARES_UNSAFE_BUFFERS(&servers[i]),
+    memcpy(&sconfig->addr.addr.addr4, ARES_UNSAFE_BUFFERS(&list[i]),
            sizeof(sconfig->addr.addr.addr4));
 
     if (ares_llist_insert_last(s, sconfig) == NULL) {
@@ -1355,9 +1375,9 @@ static ares_bool_t ares_server_use_uri(const ares_server_t *server)
 static ares_status_t ares_get_server_addr_uri(const ares_server_t *server,
                                               ares_buf_t          *buf)
 {
-  ares_uri_t   *uri      = NULL;
-  ares_buf_t   *host_buf = NULL;
-  char         *host     = NULL;
+  ares_uri_t * ARES_SINGLE   uri      = NULL;
+  ares_buf_t * ARES_SINGLE   host_buf = NULL;
+  char * ARES_NUL_TERMINATED host     = NULL;
   ares_status_t status;
   char          addr[INET6_ADDRSTRLEN];
 
@@ -1373,7 +1393,7 @@ static ares_status_t ares_get_server_addr_uri(const ares_server_t *server,
 
   ares_inet_ntop(server->addr.family, &server->addr.addr, addr, sizeof(addr));
 
-  if (ares_strlen(server->ll_iface)) {
+  if (ares_strlen(ARES_STR_FROM_ARRAY(server->ll_iface))) {
     /* IPv6 link-local address with a zone: addr%iface (RFC 6874 section 2),
      * ares_uri_set_host() parses off and validates the zone. */
     host_buf = ares_buf_create();
@@ -1382,12 +1402,13 @@ static ares_status_t ares_get_server_addr_uri(const ares_server_t *server,
       goto done;            /* LCOV_EXCL_LINE: OutOfMemory */
     }
 
-    status = ares_buf_append_str(host_buf, addr);
+    status = ares_buf_append_str(host_buf, ARES_STR_FROM_ARRAY(addr));
     if (status == ARES_SUCCESS) {
       status = ares_buf_append_byte(host_buf, '%');
     }
     if (status == ARES_SUCCESS) {
-      status = ares_buf_append_str(host_buf, server->ll_iface);
+      status =
+        ares_buf_append_str(host_buf, ARES_STR_FROM_ARRAY(server->ll_iface));
     }
     if (status != ARES_SUCCESS) {
       goto done; /* LCOV_EXCL_LINE: OutOfMemory */
@@ -1403,7 +1424,7 @@ static ares_status_t ares_get_server_addr_uri(const ares_server_t *server,
 
     status = ares_uri_set_host(uri, host);
   } else {
-    status = ares_uri_set_host(uri, addr);
+    status = ares_uri_set_host(uri, ARES_STR_FROM_ARRAY(addr));
   }
 
   if (status != ARES_SUCCESS) {
@@ -1418,14 +1439,15 @@ static ares_status_t ares_get_server_addr_uri(const ares_server_t *server,
   if (server->udp_port != server->tcp_port) {
     char port[6];
     snprintf(port, sizeof(port), "%d", server->tcp_port);
-    status = ares_uri_set_query_key(uri, "tcpport", port);
+    status = ares_uri_set_query_key(uri, "tcpport", ARES_STR_FROM_ARRAY(port));
     if (status != ARES_SUCCESS) {
       goto done;
     }
   }
 
   if (server->tls.use_tls) {
-    const char *auth_name = ares_tls_auth_name(&server->tls);
+    const char * ARES_NUL_TERMINATED auth_name =
+      ares_tls_auth_name(&server->tls);
 
     if (auth_name != NULL) {
       status = ares_uri_set_query_key(uri, "hostname", auth_name);
@@ -1483,7 +1505,7 @@ ares_status_t ares_get_server_addr(const ares_server_t *server, ares_buf_t *buf)
 
   ares_inet_ntop(server->addr.family, &server->addr.addr, addr, sizeof(addr));
 
-  status = ares_buf_append_str(buf, addr);
+  status = ares_buf_append_str(buf, ARES_STR_FROM_ARRAY(addr));
   if (status != ARES_SUCCESS) {
     return status; /* LCOV_EXCL_LINE: OutOfMemory */
   }
@@ -1507,13 +1529,13 @@ ares_status_t ares_get_server_addr(const ares_server_t *server, ares_buf_t *buf)
   }
 
   /* %iface */
-  if (ares_strlen(server->ll_iface)) {
+  if (ares_strlen(ARES_STR_FROM_ARRAY(server->ll_iface))) {
     status = ares_buf_append_byte(buf, '%');
     if (status != ARES_SUCCESS) {
       return status; /* LCOV_EXCL_LINE: OutOfMemory */
     }
 
-    status = ares_buf_append_str(buf, server->ll_iface);
+    status = ares_buf_append_str(buf, ARES_STR_FROM_ARRAY(server->ll_iface));
     if (status != ARES_SUCCESS) {
       return status; /* LCOV_EXCL_LINE: OutOfMemory */
     }
@@ -1527,9 +1549,9 @@ int ares_get_servers(const ares_channel_t   *channel,
 {
   struct ares_addr_node *srvr_head = NULL;
   struct ares_addr_node *srvr_last = NULL;
-  struct ares_addr_node *srvr_curr;
+  struct ares_addr_node * ARES_SINGLE srvr_curr;
   ares_status_t          status = ARES_SUCCESS;
-  ares_slist_node_t     *node;
+  ares_slist_node_t * ARES_SINGLE     node;
 
   if (servers != NULL) {
     *servers = NULL;
@@ -1543,7 +1565,7 @@ int ares_get_servers(const ares_channel_t   *channel,
 
   for (node = ares_slist_node_first(channel->servers); node != NULL;
        node = ares_slist_node_next(node)) {
-    const ares_server_t *server = ares_slist_node_val(node);
+    const ares_server_t * ARES_SINGLE server = ares_slist_node_val(node);
 
     /* The legacy structures can't represent DNS-over-TLS: leave such servers
      * out rather than have a round trip downgrade them to plaintext */
@@ -1592,9 +1614,9 @@ int ares_get_servers_ports(const ares_channel_t        *channel,
 {
   struct ares_addr_port_node *srvr_head = NULL;
   struct ares_addr_port_node *srvr_last = NULL;
-  struct ares_addr_port_node *srvr_curr;
+  struct ares_addr_port_node * ARES_SINGLE srvr_curr;
   ares_status_t               status = ARES_SUCCESS;
-  ares_slist_node_t          *node;
+  ares_slist_node_t * ARES_SINGLE          node;
 
   if (servers != NULL) {
     *servers = NULL;
@@ -1608,7 +1630,7 @@ int ares_get_servers_ports(const ares_channel_t        *channel,
 
   for (node = ares_slist_node_first(channel->servers); node != NULL;
        node = ares_slist_node_next(node)) {
-    const ares_server_t *server = ares_slist_node_val(node);
+    const ares_server_t * ARES_SINGLE server = ares_slist_node_val(node);
 
     /* DNS-over-TLS servers are left out; see ares_get_servers() */
     if (server->tls.use_tls) {
@@ -1656,7 +1678,7 @@ int ares_get_servers_ports(const ares_channel_t        *channel,
 int ares_set_servers(ares_channel_t              *channel,
                      const struct ares_addr_node *servers)
 {
-  ares_llist_t *slist;
+  ares_llist_t * ARES_SINGLE slist;
   ares_status_t status;
 
   if (channel == NULL) {
@@ -1680,7 +1702,7 @@ int ares_set_servers(ares_channel_t              *channel,
 int ares_set_servers_ports(ares_channel_t                   *channel,
                            const struct ares_addr_port_node *servers)
 {
-  ares_llist_t *slist;
+  ares_llist_t * ARES_SINGLE slist;
   ares_status_t status;
 
   if (channel == NULL) {
@@ -1706,7 +1728,7 @@ int ares_set_servers_ports(ares_channel_t                   *channel,
 static ares_status_t set_servers_csv(ares_channel_t *channel, const char *_csv)
 {
   ares_status_t status;
-  ares_llist_t *slist = NULL;
+  ares_llist_t * ARES_SINGLE slist = NULL;
 
   if (channel == NULL) {
     return ARES_ENODATA;
@@ -1748,9 +1770,9 @@ int ares_set_servers_ports_csv(ares_channel_t *channel, const char *_csv)
 
 char *ares_get_servers_csv(const ares_channel_t *channel)
 {
-  ares_buf_t        *buf = NULL;
-  char              *out = NULL;
-  ares_slist_node_t *node;
+  ares_buf_t * ARES_SINGLE        buf = NULL;
+  char * ARES_NUL_TERMINATED      out = NULL;
+  ares_slist_node_t * ARES_SINGLE node;
 
   if (channel == NULL) {
     return NULL;
@@ -1766,7 +1788,7 @@ char *ares_get_servers_csv(const ares_channel_t *channel)
   for (node = ares_slist_node_first(channel->servers); node != NULL;
        node = ares_slist_node_next(node)) {
     ares_status_t        status;
-    const ares_server_t *server = ares_slist_node_val(node);
+    const ares_server_t * ARES_SINGLE server = ares_slist_node_val(node);
 
     if (ares_buf_len(buf)) {
       status = ares_buf_append_byte(buf, ',');
@@ -1787,7 +1809,7 @@ char *ares_get_servers_csv(const ares_channel_t *channel)
 done:
   ares_channel_unlock(channel);
   ares_buf_destroy(buf);
-  return out;
+  return ARES_SET_SINGLE(char *, out);
 }
 
 void ares_set_server_state_callback(ares_channel_t            *channel,

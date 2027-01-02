@@ -43,6 +43,11 @@
 CARES_EXTERN void *ares_malloc(size_t size) CARES_ALLOC_SIZE(1);
 CARES_EXTERN void *ares_realloc(void *ptr, size_t size) CARES_ALLOC_SIZE(2);
 CARES_EXTERN void ares_free(void *ptr);
+#ifdef CARES_HAVE_BOUNDS_SAFETY
+/* Freeing memory doesn't need its bounds, so this takes every kind of pointer
+ */
+#  define ares_free(ptr) ares_free(ARES_SET_SINGLE(void *, ptr))
+#endif
 CARES_EXTERN void *ares_malloc_zero(size_t size) CARES_ALLOC_SIZE(1);
 CARES_EXTERN void *ares_realloc_zero(void *ptr, size_t orig_size,
                                      size_t new_size) CARES_ALLOC_SIZE(3);

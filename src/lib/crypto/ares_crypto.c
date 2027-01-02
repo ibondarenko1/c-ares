@@ -48,7 +48,7 @@ struct ares_crypto_ctx {
   ares_bool_t           ignore_env;
 
   /*! Copy of the certificates set by ares_tls_set_cadata(), or NULL */
-  unsigned char        *ca_pem;
+  unsigned char * ARES_COUNTED_BY(ca_pem_len) ca_pem;
   size_t                ca_pem_len;
   unsigned int          ca_flags; /*!< ares_tls_cadata_flags_t */
 };
@@ -159,10 +159,13 @@ ares_status_t ares_tls_alpn_append(ares_buf_t *out, const char *proto)
     return status; /* LCOV_EXCL_LINE: OutOfMemory */
   }
 
-  return ares_buf_append(out, (const unsigned char *)proto, len);
+  return ares_buf_append(out, (const unsigned char *)ARES_STR_BOUNDS(proto),
+                         len);
 }
 
-ares_bool_t ares_tls_alpn_valid(const unsigned char *protocol, size_t len)
+ares_bool_t
+  ares_tls_alpn_valid(const unsigned char * ARES_COUNTED_BY(len) protocol,
+                      size_t                                     len)
 {
   return len == 0 || (len == sizeof(ARES_TLS_ALPN_DOT) - 1 &&
                       ares_memeq(protocol,
@@ -196,9 +199,9 @@ ares_tls_verify_t ares_tls_effective_verify(const ares_conn_t *conn)
  * resumed by a strict connection.  A session keeps its ALPN protocol, so a
  * connection that doesn't offer it can't send early data (RFC 8446 section
  * 4.2.10). */
-char *ares_tls_session_key(const ares_conn_t *conn)
+char * ARES_NUL_TERMINATED ares_tls_session_key(const ares_conn_t *conn)
 {
-  ares_buf_t *buf                    = ares_buf_create();
+  ares_buf_t * ARES_SINGLE buf                    = ares_buf_create();
   char        addr[INET6_ADDRSTRLEN] = "";
 
   if (buf == NULL) {
@@ -214,7 +217,7 @@ char *ares_tls_session_key(const ares_conn_t *conn)
       ares_buf_append_byte(buf, ';') != ARES_SUCCESS ||
       ares_buf_append_str(buf, ares_tls_conn_auth_name(conn)) != ARES_SUCCESS ||
       ares_buf_append_str(buf, "@[") != ARES_SUCCESS ||
-      ares_buf_append_str(buf, addr) != ARES_SUCCESS ||
+      ares_buf_append_str(buf, ARES_STR_FROM_ARRAY(addr)) != ARES_SUCCESS ||
       ares_buf_append_str(buf, "]:") != ARES_SUCCESS ||
       ares_buf_append_num_dec(buf, conn->port, 0) != ARES_SUCCESS ||
       ((conn->flags & ARES_CONN_FLAG_DESIGNATED) &&
@@ -228,7 +231,7 @@ char *ares_tls_session_key(const ares_conn_t *conn)
 
 static void ares_tls_session_entry_free(void *arg)
 {
-  ares_tls_session_entry_t *entry = arg;
+  ares_tls_session_entry_t * ARES_SINGLE entry = arg;
 
   ares_tlsimp_session_free(entry->sess);
   ares_free(entry);
@@ -238,11 +241,11 @@ ares_status_t ares_tls_session_insert(ares_crypto_ctx_t *crypto_ctx,
                                       ares_conn_t *conn, void *sess,
                                       const ares_timeval_t *expire)
 {
-  char                     *key          = ares_tls_session_key(conn);
+  char * ARES_NUL_TERMINATED             key = ares_tls_session_key(conn);
   ares_status_t             status       = ARES_SUCCESS;
   ares_bool_t               fwd_inserted = ARES_FALSE;
   ares_tls_session_entry_t *entry        = NULL;
-  ares_tls_session_entry_t *old_entry;
+  ares_tls_session_entry_t * ARES_SINGLE old_entry;
 
   if (key == NULL) {
     return ARES_ENOMEM; /* LCOV_EXCL_LINE: OutOfMemory */
@@ -316,7 +319,7 @@ done:
 
 ares_status_t ares_tls_session_remove(ares_crypto_ctx_t *crypto_ctx, void *sess)
 {
-  const char *key;
+  const char * ARES_NUL_TERMINATED key;
 
   if (crypto_ctx->sess_rev == NULL) {
     return ARES_ENOTFOUND;
@@ -350,9 +353,10 @@ ares_status_t ares_tls_create(ares_tls_t **tls, ares_crypto_ctx_t *crypto_ctx,
 }
 
 #ifdef CARES_USE_CRYPTO
-ares_status_t ares_tls_set_cadata(ares_crypto_ctx_t   *crypto_ctx,
-                                  const unsigned char *pem, size_t len,
-                                  unsigned int flags)
+ares_status_t
+  ares_tls_set_cadata(ares_crypto_ctx_t                         *crypto_ctx,
+                      const unsigned char * ARES_COUNTED_BY(len) pem,
+                      size_t len, unsigned int flags)
 {
   ares_status_t  status;
   size_t         count     = 0;
@@ -481,8 +485,8 @@ ares_status_t ares_tls_load_ca_store(ares_crypto_ctx_t *crypto_ctx,
 void *ares_tls_session_get(ares_crypto_ctx_t *crypto_ctx, ares_conn_t *conn,
                            ares_timeval_t *expire)
 {
-  char                     *key;
-  ares_tls_session_entry_t *entry;
+  char * ARES_NUL_TERMINATED             key;
+  ares_tls_session_entry_t * ARES_SINGLE entry;
   ares_timeval_t            now;
 
   if (crypto_ctx->sess_fwd == NULL) {

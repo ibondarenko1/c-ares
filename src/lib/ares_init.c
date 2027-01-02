@@ -71,8 +71,8 @@ int ares_init(ares_channel_t **channelptr)
 
 static int ares_query_timeout_cmp_cb(const void *arg1, const void *arg2)
 {
-  const ares_query_t *q1 = arg1;
-  const ares_query_t *q2 = arg2;
+  const ares_query_t * ARES_SINGLE q1 = arg1;
+  const ares_query_t * ARES_SINGLE q2 = arg2;
 
   if (q1->timeout.sec > q2->timeout.sec) {
     return 1;
@@ -93,8 +93,8 @@ static int ares_query_timeout_cmp_cb(const void *arg1, const void *arg2)
 
 static int server_sort_cb(const void *data1, const void *data2)
 {
-  const ares_server_t *s1       = data1;
-  const ares_server_t *s2       = data2;
+  const ares_server_t * ARES_SINGLE s1       = data1;
+  const ares_server_t * ARES_SINGLE s2       = data2;
   int                  tier_cmp = 0;
 
   tier_cmp = (int)ares_tls_tier(&s1->tls) - (int)ares_tls_tier(&s2->tls);
@@ -158,7 +158,7 @@ ares_status_t ares_init_domains_by_default(ares_channel_t *channel)
 {
 #ifdef HAVE_GETHOSTNAME
   char         *hostname = NULL;
-  const char   *dot;
+  const char * ARES_NUL_TERMINATED dot;
   ares_status_t rc  = ARES_SUCCESS;
   size_t        len = 256;
 
@@ -182,7 +182,7 @@ ares_status_t ares_init_domains_by_default(ares_channel_t *channel)
   }
   ARES_UNSAFE_BUFFERS(hostname[len - 1]) = '\0';
 
-  dot = ares_strchr(hostname, '.');
+  dot = ares_strchr(ARES_STR_FROM_ARRAY(hostname), '.');
   if (dot) {
     rc = ares_array_append_str(&channel->domains, ARES_UNSAFE_BUFFERS(dot + 1));
   }
@@ -199,7 +199,7 @@ static ares_status_t init_by_defaults(ares_channel_t *channel)
 {
   ares_status_t  rc = ARES_SUCCESS;
   ares_sconfig_t sc;
-  ares_llist_t  *sconfig = NULL;
+  ares_llist_t * ARES_SINGLE sconfig = NULL;
 
   /* Enable EDNS by default */
   if (!(channel->optmask & ARES_OPT_FLAGS)) {
@@ -252,6 +252,7 @@ static ares_status_t init_by_defaults(ares_channel_t *channel)
 
   if (channel->nsort == 0) {
     channel->sortlist = NULL;
+    channel->nsort    = 0;
   }
 
   if (!channel->lookups) {
@@ -402,7 +403,7 @@ int ares_init_options(ares_channel_t           **channelptr,
 
   /* Initialize the event thread */
   if (channel->optmask & ARES_OPT_EVENT_THREAD) {
-    ares_event_thread_t *e = NULL;
+    ares_event_thread_t * ARES_SINGLE e = NULL;
 
     status = ares_event_thread_init(channel);
     if (status != ARES_SUCCESS) {
@@ -432,7 +433,7 @@ done:
 
 static void *ares_reinit_thread(void *arg)
 {
-  ares_channel_t *channel = arg;
+  ares_channel_t * ARES_SINGLE channel = arg;
   ares_status_t   status;
   ares_bool_t     again;
 
@@ -502,7 +503,7 @@ ares_status_t ares_reinit(ares_channel_t *channel)
     /* clean up the prior reinit process's thread.  We know the thread isn't
      * running since reinit_pending was false */
     if (channel->reinit_thread != NULL) {
-      void *rv;
+      void * ARES_SINGLE rv;
       ares_thread_join(channel->reinit_thread, &rv);
       channel->reinit_thread = NULL;
     }
@@ -527,7 +528,7 @@ ares_status_t ares_reinit(ares_channel_t *channel)
 
 ares_status_t ares_reinit_after_restore(ares_channel_t *channel)
 {
-  ares_slist_node_t *snode;
+  ares_slist_node_t * ARES_SINGLE snode;
 
   if (channel == NULL) {
     return ARES_EFORMERR;
@@ -540,8 +541,8 @@ ares_status_t ares_reinit_after_restore(ares_channel_t *channel)
 
   for (snode = ares_slist_node_first(channel->servers); snode != NULL;
        snode = ares_slist_node_next(snode)) {
-    ares_server_t     *server = ares_slist_node_val(snode);
-    ares_llist_node_t *cnode;
+    ares_server_t * ARES_SINGLE     server = ares_slist_node_val(snode);
+    ares_llist_node_t * ARES_SINGLE cnode;
 
     ares_cookie_reset_client(server);
 
@@ -551,7 +552,7 @@ ares_status_t ares_reinit_after_restore(ares_channel_t *channel)
      * while their in-flight queries finish. */
     for (cnode = ares_llist_node_first(server->connections); cnode != NULL;
          cnode = ares_llist_node_next(cnode)) {
-      ares_conn_t *conn  = ares_llist_node_val(cnode);
+      ares_conn_t * ARES_SINGLE conn  = ares_llist_node_val(cnode);
       conn->flags       |= ARES_CONN_FLAG_NONEW;
       if (conn->flags & ARES_CONN_FLAG_TLS) {
         conn->flags |= ARES_CONN_FLAG_NOSESSION;
@@ -634,7 +635,7 @@ int ares_dup(ares_channel_t **dest, const ares_channel_t *src)
     (*dest)->query_enqueue_cb_data        = src->query_enqueue_cb_data;
   }
 
-  ares_strcpy((*dest)->local_dev_name, src->local_dev_name,
+  ares_strcpy((*dest)->local_dev_name, ARES_STR_FROM_ARRAY(src->local_dev_name),
               sizeof((*dest)->local_dev_name));
   (*dest)->local_ip4 = src->local_ip4;
   memcpy((*dest)->local_ip6, src->local_ip6, sizeof(src->local_ip6));
@@ -662,7 +663,8 @@ int ares_dup(ares_channel_t **dest, const ares_channel_t *src)
    */
 
   if (optmask & ARES_OPT_SERVERS) {
-    char *csv = ares_get_servers_csv(src);
+    char * ARES_NUL_TERMINATED csv =
+      ARES_SET_NUL_TERMINATED(char *, ares_get_servers_csv(src));
     if (csv == NULL) {
       /* LCOV_EXCL_START: OutOfMemory */
       ares_destroy(*dest);
@@ -673,7 +675,7 @@ int ares_dup(ares_channel_t **dest, const ares_channel_t *src)
     }
 
     rc = (ares_status_t)ares_set_servers_ports_csv(*dest, csv);
-    ares_free_string(csv);
+    ares_free_string(ARES_STR_BOUNDS(csv));
     if (rc != ARES_SUCCESS) {
       /* LCOV_EXCL_START: OutOfMemory */
       ares_destroy(*dest);
@@ -705,7 +707,10 @@ void ares_set_local_ip6(ares_channel_t *channel, const unsigned char *local_ip6)
     return;
   }
   ares_channel_lock(channel);
-  memcpy(&channel->local_ip6, local_ip6, sizeof(channel->local_ip6));
+  memcpy(&channel->local_ip6,
+         ARES_SET_BOUNDS(const unsigned char *, local_ip6,
+                         sizeof(channel->local_ip6)),
+         sizeof(channel->local_ip6));
   ares_channel_unlock(channel);
 }
 
@@ -727,7 +732,7 @@ void ares_set_local_dev(ares_channel_t *channel, const char *local_dev_name)
 int ares_set_sortlist(ares_channel_t *channel, const char *sortstr)
 {
   size_t           nsort    = 0;
-  struct apattern *sortlist = NULL;
+  struct apattern * ARES_COUNTED_BY(nsort) sortlist = NULL;
   ares_status_t    status;
 
   if (!channel) {
@@ -757,7 +762,7 @@ ares_status_t ares_set_tls_cadata(ares_channel_t      *channel,
 {
 #ifdef CARES_USE_CRYPTO
   ares_status_t      status;
-  ares_slist_node_t *snode;
+  ares_slist_node_t * ARES_SINGLE snode;
 
   if (channel == NULL) {
     return ARES_EFORMERR;
@@ -765,7 +770,9 @@ ares_status_t ares_set_tls_cadata(ares_channel_t      *channel,
 
   ares_channel_lock_notify(channel);
 
-  status = ares_tls_set_cadata(channel->crypto_ctx, pem, pem_len, flags);
+  status = ares_tls_set_cadata(
+    channel->crypto_ctx, ARES_SET_BOUNDS(const unsigned char *, pem, pem_len),
+    pem_len, flags);
   if (status != ARES_SUCCESS) {
     goto done;
   }
@@ -775,12 +782,12 @@ ares_status_t ares_set_tls_cadata(ares_channel_t      *channel,
    * queries finish. */
   for (snode = ares_slist_node_first(channel->servers); snode != NULL;
        snode = ares_slist_node_next(snode)) {
-    ares_server_t     *server = ares_slist_node_val(snode);
-    ares_llist_node_t *cnode;
+    ares_server_t * ARES_SINGLE     server = ares_slist_node_val(snode);
+    ares_llist_node_t * ARES_SINGLE cnode;
 
     for (cnode = ares_llist_node_first(server->connections); cnode != NULL;
          cnode = ares_llist_node_next(cnode)) {
-      ares_conn_t *conn = ares_llist_node_val(cnode);
+      ares_conn_t * ARES_SINGLE conn = ares_llist_node_val(cnode);
 
       if (!(conn->flags & ARES_CONN_FLAG_TLS)) {
         continue;
@@ -811,7 +818,7 @@ ares_status_t ares_set_tls_cafile(ares_channel_t *channel, const char *path,
 {
 #ifdef CARES_USE_CRYPTO
   ares_status_t        status;
-  ares_buf_t          *buf;
+  ares_buf_t * ARES_SINGLE buf;
   const unsigned char *pem;
   size_t               pem_len = 0;
 

@@ -91,7 +91,7 @@ static ares_status_t ares_ai_aliases(const struct ares_addrinfo *ai,
 {
   const struct ares_addrinfo_cname *cname;
   ares_status_t                     status;
-  ares_array_t                     *arr;
+  ares_array_t * ARES_SINGLE        arr;
 
   arr = ares_array_create(sizeof(char *), ares_free_str_member);
   if (arr == NULL) {
@@ -102,7 +102,9 @@ static ares_status_t ares_ai_aliases(const struct ares_addrinfo *ai,
     if (cname->alias == NULL) {
       continue;
     }
-    status = ares_ptrlist_append(arr, ares_strdup(cname->alias));
+    status = ares_ptrlist_append(
+      arr, ARES_SET_SINGLE(char *, ares_strdup(ARES_SET_NUL_TERMINATED(
+                                     const char *, cname->alias))));
     if (status != ARES_SUCCESS) {
       goto done; /* LCOV_EXCL_LINE: OutOfMemory */
     }
@@ -131,7 +133,7 @@ static ares_status_t ares_ai_addrs(const struct ares_addrinfo *ai, int family,
 {
   const struct ares_addrinfo_node *node;
   ares_status_t                    status;
-  ares_array_t                    *arr;
+  ares_array_t * ARES_SINGLE       arr;
 
   arr = ares_array_create(sizeof(char *), ares_free_str_member);
   if (arr == NULL) {
@@ -146,7 +148,9 @@ static ares_status_t ares_ai_addrs(const struct ares_addrinfo *ai, int family,
     }
     addr = ares_malloc(addrlen);
     if (addr != NULL) {
-      memcpy(addr, ares_ai_node_addr(node), addrlen);
+      memcpy(addr,
+             ARES_SET_BOUNDS(const void *, ares_ai_node_addr(node), addrlen),
+             addrlen);
     }
     status = ares_ptrlist_append(arr, addr);
     if (status != ARES_SUCCESS) {
@@ -165,7 +169,7 @@ ares_status_t ares_addrinfo2hostent(const struct ares_addrinfo *ai, int family,
                                     struct hostent **host)
 {
   struct hostent *hostent = NULL;
-  const char     *name    = NULL;
+  const char * ARES_NUL_TERMINATED name    = NULL;
   ares_status_t   status;
 
   if (ai == NULL || host == NULL) {
@@ -203,9 +207,9 @@ ares_status_t ares_addrinfo2hostent(const struct ares_addrinfo *ai, int family,
     while (cname->next != NULL) {
       cname = cname->next;
     }
-    name = cname->name;
+    name = ARES_SET_NUL_TERMINATED(const char *, cname->name);
   } else {
-    name = ai->name;
+    name = ARES_SET_NUL_TERMINATED(const char *, ai->name);
   }
 
   if (name != NULL) {
@@ -291,8 +295,9 @@ ares_status_t ares_addrinfo2addrttl(const struct ares_addrinfo *ai, int family,
     }
 
     if (family == AF_INET6) {
-      struct ares_addr6ttl *addrttl =
-        ARES_UNSAFE_BUFFERS(&addr6ttls[*naddrttls]);
+      struct ares_addr6ttl *addrttl = ARES_UNSAFE_BUFFERS(
+        &ARES_SET_BOUNDS(struct ares_addr6ttl *, addr6ttls,
+                         req_naddrttls * sizeof(*addr6ttls))[*naddrttls]);
 
       if (next->ai_ttl > cname_ttl) {
         addrttl->ttl = cname_ttl;
@@ -305,7 +310,9 @@ ares_status_t ares_addrinfo2addrttl(const struct ares_addrinfo *ai, int family,
                  ->sin6_addr),
              sizeof(struct ares_in6_addr));
     } else {
-      struct ares_addrttl *addrttl = ARES_UNSAFE_BUFFERS(&addrttls[*naddrttls]);
+      struct ares_addrttl *addrttl = ARES_UNSAFE_BUFFERS(
+        &ARES_SET_BOUNDS(struct ares_addrttl *, addrttls,
+                         req_naddrttls * sizeof(*addrttls))[*naddrttls]);
 
       if (next->ai_ttl > cname_ttl) {
         addrttl->ttl = cname_ttl;

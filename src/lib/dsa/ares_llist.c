@@ -294,7 +294,7 @@ static void ares_llist_node_detach(ares_llist_node_t *node)
 
 void *ares_llist_node_claim(ares_llist_node_t *node)
 {
-  void *val;
+  void * ARES_SINGLE val;
 
   if (node == NULL) {
     return NULL;
@@ -310,7 +310,7 @@ void *ares_llist_node_claim(ares_llist_node_t *node)
 void ares_llist_node_destroy(ares_llist_node_t *node)
 {
   ares_llist_destructor_t destruct;
-  void                   *val;
+  void * ARES_SINGLE      val;
 
   if (node == NULL) {
     return;

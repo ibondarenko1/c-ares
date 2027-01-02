@@ -31,7 +31,7 @@
 
 void ares_destroy(ares_channel_t *channel)
 {
-  ares_llist_node_t *node = NULL;
+  ares_llist_node_t * ARES_SINGLE node = NULL;
 
   if (channel == NULL) {
     return;
@@ -68,7 +68,7 @@ void ares_destroy(ares_channel_t *channel)
    * waits for that event to complete before it continues so we get a channel
    * lock deadlock at shutdown if we hold a lock during this process. */
   if (channel->optmask & ARES_OPT_EVENT_THREAD) {
-    ares_event_thread_t *e = channel->sock_state_cb_data;
+    ares_event_thread_t * ARES_SINGLE e = channel->sock_state_cb_data;
     if (e && e->configchg) {
       ares_event_configchg_destroy(e->configchg);
       e->configchg = NULL;
@@ -78,7 +78,7 @@ void ares_destroy(ares_channel_t *channel)
   /* Wait for reinit thread to exit if there was one pending, can't be
    * holding a lock as the thread may take locks. */
   if (channel->reinit_thread != NULL) {
-    void *rv;
+    void * ARES_SINGLE rv;
     ares_thread_join(channel->reinit_thread, &rv);
     channel->reinit_thread = NULL;
   }
@@ -219,10 +219,10 @@ void ares_destroy_server(ares_server_t *server)
 
 void ares_destroy_servers_state(ares_channel_t *channel)
 {
-  ares_slist_node_t *node;
+  ares_slist_node_t * ARES_SINGLE node;
 
   while ((node = ares_slist_node_first(channel->servers)) != NULL) {
-    ares_server_t *server = ares_slist_node_claim(node);
+    ares_server_t * ARES_SINGLE server = ares_slist_node_claim(node);
     ares_destroy_server(server);
   }
 

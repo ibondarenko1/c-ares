@@ -183,7 +183,8 @@ ares_bool_t ares_sockaddr_to_ares_addr(struct ares_addr      *ares_addr,
                                        unsigned short        *port,
                                        const struct sockaddr *sockaddr);
 ares_conn_err_t ares_socket_write(ares_channel_t *channel, ares_socket_t fd,
-                                  const void *data, size_t len, size_t *written,
+                                  const void * ARES_SIZED_BY(len) data,
+                                  size_t len, size_t *written,
                                   const struct sockaddr *sa,
                                   ares_socklen_t         salen);
 #endif

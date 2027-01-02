@@ -253,7 +253,7 @@ ares_status_t ares_punycode_encode_domain_buf(ares_buf_t *inbuf,
                                               ares_buf_t *outbuf)
 {
   ares_status_t status = ARES_SUCCESS;
-  ares_array_t *split  = NULL;
+  ares_array_t * ARES_SINGLE split  = NULL;
   size_t        i;
 
   if (inbuf == NULL || outbuf == NULL) {
@@ -270,7 +270,7 @@ ares_status_t ares_punycode_encode_domain_buf(ares_buf_t *inbuf,
   }
 
   for (i = 0; i < ares_array_len(split); i++) {
-    ares_buf_t **sect = ares_array_at(split, i);
+    ares_buf_t ** ARES_SINGLE sect = ares_array_at(split, i);
     size_t       label_start;
 
     if (i != 0) {
@@ -299,10 +299,11 @@ done:
   return status;
 }
 
-ares_status_t ares_punycode_encode_domain(const char *domain, char **out)
+ares_status_t ares_punycode_encode_domain(const char                 *domain,
+                                          char * ARES_NUL_TERMINATED *out)
 {
-  ares_buf_t   *inbuf  = NULL;
-  ares_buf_t   *outbuf = NULL;
+  ares_buf_t * ARES_SINGLE inbuf  = NULL;
+  ares_buf_t * ARES_SINGLE outbuf = NULL;
   ares_status_t status;
 
   if (domain == NULL || out == NULL) {
@@ -316,8 +317,8 @@ ares_status_t ares_punycode_encode_domain(const char *domain, char **out)
     return (*out == NULL) ? ARES_ENOMEM : ARES_SUCCESS;
   }
 
-  inbuf =
-    ares_buf_create_const((const unsigned char *)domain, ares_strlen(domain));
+  inbuf = ares_buf_create_const((const unsigned char *)ARES_STR_BOUNDS(domain),
+                                ares_strlen(domain));
   if (inbuf == NULL) {
     status = ARES_ENOMEM;
     goto done;
@@ -373,7 +374,7 @@ static ares_status_t punycode_decode(ares_buf_t *inbuf, ares_buf_t *outbuf)
   size_t        n;
   size_t        i;
   size_t        bias;
-  ares_array_t *codepoints = NULL;
+  ares_array_t * ARES_SINGLE codepoints = NULL;
   ares_status_t status     = ARES_SUCCESS;
   size_t        num_ascii_chars;
   size_t        idx;
@@ -435,7 +436,7 @@ static ares_status_t punycode_decode(ares_buf_t *inbuf, ares_buf_t *outbuf)
     }
 
     for (j = 0; j < num_ascii_chars; j++) {
-      unsigned int *cp = NULL;
+      unsigned int * ARES_SINGLE cp = NULL;
       unsigned char ch = 0;
 
       status = ares_buf_fetch_bytes(inbuf, &ch, 1);
@@ -464,7 +465,7 @@ static ares_status_t punycode_decode(ares_buf_t *inbuf, ares_buf_t *outbuf)
     size_t        cnt   = ares_array_len(codepoints);
     size_t        k;
     size_t        w;
-    unsigned int *cp = NULL;
+    unsigned int * ARES_SINGLE cp = NULL;
 
     /* Decode a generalized variable-length integer into delta as per
      * RFC 3492 Section 6.2, with the Section 6.4 overflow checks */
@@ -540,7 +541,7 @@ static ares_status_t punycode_decode(ares_buf_t *inbuf, ares_buf_t *outbuf)
   /* Convert to UTF8.  ares_buf_append_codepoint() rejects decoded values
    * that aren't valid Unicode scalar values (surrogates, > U+10FFFF). */
   for (idx = 0; idx < ares_array_len(codepoints); idx++) {
-    const unsigned int *cp = ares_array_at(codepoints, idx);
+    const unsigned int * ARES_SINGLE cp = ares_array_at(codepoints, idx);
 
     status = ares_buf_append_codepoint(outbuf, *cp);
     if (status != ARES_SUCCESS) {
@@ -557,7 +558,7 @@ ares_status_t ares_punycode_decode_domain_buf(ares_buf_t *inbuf,
                                               ares_buf_t *outbuf)
 {
   ares_status_t status = ARES_SUCCESS;
-  ares_array_t *split  = NULL;
+  ares_array_t * ARES_SINGLE split  = NULL;
   size_t        i;
 
   if (inbuf == NULL || outbuf == NULL) {
@@ -573,7 +574,7 @@ ares_status_t ares_punycode_decode_domain_buf(ares_buf_t *inbuf,
   }
 
   for (i = 0; i < ares_array_len(split); i++) {
-    ares_buf_t **sect = ares_array_at(split, i);
+    ares_buf_t ** ARES_SINGLE sect = ares_array_at(split, i);
     if (i != 0) {
       status = ares_buf_append_byte(outbuf, '.');
       if (status != ARES_SUCCESS) {
@@ -591,10 +592,11 @@ done:
   return status;
 }
 
-ares_status_t ares_punycode_decode_domain(const char *domain, char **out)
+ares_status_t ares_punycode_decode_domain(const char                 *domain,
+                                          char * ARES_NUL_TERMINATED *out)
 {
-  ares_buf_t   *inbuf  = NULL;
-  ares_buf_t   *outbuf = NULL;
+  ares_buf_t * ARES_SINGLE inbuf  = NULL;
+  ares_buf_t * ARES_SINGLE outbuf = NULL;
   ares_status_t status;
 
   if (domain == NULL || out == NULL) {
@@ -608,8 +610,8 @@ ares_status_t ares_punycode_decode_domain(const char *domain, char **out)
     return (*out == NULL) ? ARES_ENOMEM : ARES_SUCCESS;
   }
 
-  inbuf =
-    ares_buf_create_const((const unsigned char *)domain, ares_strlen(domain));
+  inbuf = ares_buf_create_const((const unsigned char *)ARES_STR_BOUNDS(domain),
+                                ares_strlen(domain));
   if (inbuf == NULL) {
     status = ARES_ENOMEM;
     goto done;
@@ -641,8 +643,8 @@ done:
 
 static int ares_idnamap_cmp(const void *key, const void *member)
 {
-  const unsigned int        *cp = key;
-  const ares_idnamap_data_t *e  = member;
+  const unsigned int * ARES_SINGLE        cp = key;
+  const ares_idnamap_data_t * ARES_SINGLE e  = member;
 
   if (*cp < e->code_min) {
     return -1;
@@ -673,7 +675,7 @@ static const ares_idnamap_data_t *ares_idnamap_lookup(unsigned int cp)
 static ares_status_t ares_idna_map_buf(ares_buf_t *inbuf, ares_buf_t *outbuf)
 {
   ares_status_t status         = ARES_SUCCESS;
-  ares_buf_t   *pool_buf       = NULL;
+  ares_buf_t * ARES_SINGLE pool_buf       = NULL;
   size_t        label_consumed = 0; /* input codepoints in current label */
   size_t        label_emitted  = 0; /* output codepoints in current label */
 
@@ -793,7 +795,7 @@ done:
 
 ares_status_t ares_idna_encode_domain_buf(ares_buf_t *inbuf, ares_buf_t *outbuf)
 {
-  ares_buf_t   *mapped = NULL;
+  ares_buf_t * ARES_SINGLE mapped = NULL;
   ares_status_t status;
 
   if (inbuf == NULL || outbuf == NULL) {
@@ -817,10 +819,11 @@ done:
   return status;
 }
 
-ares_status_t ares_idna_encode_domain(const char *domain, char **out)
+ares_status_t ares_idna_encode_domain(const char                 *domain,
+                                      char * ARES_NUL_TERMINATED *out)
 {
-  ares_buf_t   *inbuf  = NULL;
-  ares_buf_t   *outbuf = NULL;
+  ares_buf_t * ARES_SINGLE inbuf  = NULL;
+  ares_buf_t * ARES_SINGLE outbuf = NULL;
   ares_status_t status;
 
   if (domain == NULL || out == NULL) {
@@ -834,8 +837,8 @@ ares_status_t ares_idna_encode_domain(const char *domain, char **out)
     return (*out == NULL) ? ARES_ENOMEM : ARES_SUCCESS;
   }
 
-  inbuf =
-    ares_buf_create_const((const unsigned char *)domain, ares_strlen(domain));
+  inbuf = ares_buf_create_const((const unsigned char *)ARES_STR_BOUNDS(domain),
+                                ares_strlen(domain));
   if (inbuf == NULL) {
     status = ARES_ENOMEM;
     goto done;

@@ -1,0 +1,34 @@
+name: release cost
+on:
+  push:
+    branches: [ci-bounds-safety]
+permissions:
+  contents: write
+jobs:
+  cost:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: true
+      - name: Cost
+        run: |
+          brew install -q ninja >/dev/null 2>&1 || true
+          L="-lresolv -framework CoreFoundation -framework Security -framework SystemConfiguration"
+          { cc --version | head -1
+          for o in OFF ON; do
+            cmake -S . -B b$o -G Ninja -DCMAKE_BUILD_TYPE=Release -DCARES_STATIC=ON -DCARES_BUILD_TOOLS=OFF -DCARES_WERROR=ON -DCARES_BOUNDS_SAFETY=$o > cfg$o.txt; ninja -C b$o | grep -i "error\|warning" | grep -v strerror || true
+            grep -c fbounds-safety b$o/build.ninja || true
+            size -m b$o/lib/libcares.dylib | grep "__text\|Segment __TEXT"
+            cc -O2 -w -Iinclude -Ib$o -Ib$o/include -o bench$o proof/bench.c b$o/lib/libcares.a $L
+          done
+          for i in $(seq 1 12); do echo "OFF $(./benchOFF test/fuzzinput/*)"; echo "ON $(./benchON test/fuzzinput/*)"; done; } > proof.txt 2>&1 || true
+          cat proof.txt
+      - name: Result
+        if: always()
+        run: |
+          mkdir -p /tmp/r; cd /tmp/r; git init -q .; cp $GITHUB_WORKSPACE/proof.txt . || true
+          echo "$GITHUB_SHA" > sha.txt
+          git -c user.name=ci -c user.email=ci@localhost add . && git -c user.name=ci -c user.email=ci@localhost commit -q -m result
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY.git" HEAD:refs/heads/ci-result

@@ -242,7 +242,8 @@ ares_status_t ares_uri_parse(ares_uri_t **out, const char *str);
  *  \param[in]  uri  Initialized URI object.
  *  \return ARES_SUCCESS on successful write.
  */
-ares_status_t ares_uri_write(char **out, const ares_uri_t *uri);
+ares_status_t ares_uri_write(char * ARES_NUL_TERMINATED *out,
+                             const ares_uri_t           *uri);
 
 /*! Write URI object to an existing ares_buf_t object.  Requires at least the
  *  scheme and host to be set for this to succeed.

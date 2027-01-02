@@ -134,7 +134,8 @@ unsigned int ares_os_if_nametoindex(const char *name);
  * \param[in] name_len Length of provided buffer, must be at least IF_NAMESIZE
  * \return NULL on failure, or pointer to name on success
  */
-const char *ares_os_if_indextoname(unsigned int index, char *name,
-                                   size_t name_len);
+const char *ares_os_if_indextoname(unsigned int                     index,
+                                   char * ARES_COUNTED_BY(name_len) name,
+                                   size_t                           name_len);
 
 #endif

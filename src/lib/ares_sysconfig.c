@@ -575,8 +575,8 @@ done:
 
 ares_status_t ares_sysconfig_domains_idna(ares_sysconfig_t *sysconfig)
 {
-  ares_array_t *domains = sysconfig->domains;
-  ares_array_t *result  = NULL;
+  ares_array_t * ARES_SINGLE domains = sysconfig->domains;
+  ares_array_t * ARES_SINGLE result  = NULL;
   size_t        count   = ares_array_len(domains);
   ares_status_t status;
 
@@ -601,14 +601,14 @@ ares_status_t ares_sysconfig_domains_idna(ares_sysconfig_t *sysconfig)
   }
 
   while (ares_array_len(domains) != 0 && ares_array_len(result) < count) {
-    char *domain = NULL;
+    char * ARES_NUL_TERMINATED domain = NULL;
 
     status = ares_array_claim_at(&domain, sizeof(domain), domains, 0);
     if (status != ARES_SUCCESS) {
       goto done;
     }
-    if (!ares_str_isprint(domain, ares_strlen(domain))) {
-      char *encoded = NULL;
+    if (!ares_str_isprint(ARES_STR_BOUNDS(domain), ares_strlen(domain))) {
+      char * ARES_NUL_TERMINATED encoded = NULL;
       status        = ares_idna_encode_domain(domain, &encoded);
       ares_free(domain);
       if (status == ARES_ENOMEM) {
@@ -617,7 +617,7 @@ ares_status_t ares_sysconfig_domains_idna(ares_sysconfig_t *sysconfig)
 
       /* Encoding leaves ASCII control characters untouched. */
       if (status != ARES_SUCCESS ||
-          !ares_str_isprint(encoded, ares_strlen(encoded))) {
+          !ares_str_isprint(ARES_STR_BOUNDS(encoded), ares_strlen(encoded))) {
         ares_free(encoded);
         continue;
       }
@@ -662,7 +662,7 @@ static void ares_sysconfig_free(ares_sysconfig_t *sysconfig)
 static void ares_sysconfig_trust_servers(const ares_channel_t   *channel,
                                          const ares_sysconfig_t *sysconfig)
 {
-  ares_llist_node_t *node;
+  ares_llist_node_t * ARES_SINGLE node;
 
   if (!sysconfig->trust_ad ||
       !(channel->flags & ARES_FLAG_CLEAR_UNTRUSTED_AD)) {
@@ -671,7 +671,7 @@ static void ares_sysconfig_trust_servers(const ares_channel_t   *channel,
 
   for (node = ares_llist_node_first(sysconfig->sconfig); node != NULL;
        node = ares_llist_node_next(node)) {
-    ares_sconfig_t *sconfig = ares_llist_node_val(node);
+    ares_sconfig_t * ARES_SINGLE sconfig = ares_llist_node_val(node);
 
     sconfig->trust_ad = ARES_TRUE;
   }
@@ -691,7 +691,7 @@ static ares_status_t ares_sysconfig_apply(ares_channel_t   *channel,
   }
 
   if (sysconfig->lookups && !(channel->optmask & ARES_OPT_LOOKUPS)) {
-    char *temp = ares_strdup(sysconfig->lookups);
+    char * ARES_NUL_TERMINATED temp = ares_strdup(sysconfig->lookups);
     if (temp == NULL) {
       return ARES_ENOMEM; /* LCOV_EXCL_LINE: OutOfMemory */
     }
@@ -720,7 +720,7 @@ static ares_status_t ares_sysconfig_apply(ares_channel_t   *channel,
    * was removed (sysconfig->domains is NULL and domains_set is not set). */
   if (!(channel->optmask & ARES_OPT_DOMAINS)) {
     if (sysconfig->domains_set || sysconfig->domains != NULL) {
-      ares_array_t *old  = channel->domains;
+      ares_array_t * ARES_SINGLE old = channel->domains;
       channel->domains   = sysconfig->domains;
       sysconfig->domains = old;
       /* A search directive was seen, even if it was empty (e.g.

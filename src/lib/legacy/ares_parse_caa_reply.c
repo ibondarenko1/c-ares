@@ -34,8 +34,8 @@ int ares_parse_caa_reply(const unsigned char *abuf, int alen_int,
   size_t                 alen;
   struct ares_caa_reply *caa_head = NULL;
   struct ares_caa_reply *caa_last = NULL;
-  struct ares_caa_reply *caa_curr;
-  ares_dns_record_t     *dnsrec = NULL;
+  struct ares_caa_reply * ARES_SINGLE caa_curr;
+  ares_dns_record_t * ARES_SINGLE     dnsrec = NULL;
   size_t                 i;
 
   *caa_out = NULL;
@@ -58,6 +58,7 @@ int ares_parse_caa_reply(const unsigned char *abuf, int alen_int,
 
   for (i = 0; i < ares_dns_record_rr_cnt(dnsrec, ARES_SECTION_ANSWER); i++) {
     const unsigned char *ptr;
+    unsigned char       *value;
     size_t               ptr_len;
     const ares_dns_rr_t *rr =
       ares_dns_record_rr_get(dnsrec, ARES_SECTION_ANSWER, i);
@@ -103,9 +104,10 @@ int ares_parse_caa_reply(const unsigned char *abuf, int alen_int,
     }
     /* RFC6844 says this can only be ascii, so not sure why we're recording a
      * length */
-    caa_curr->plength = ares_strlen((const char *)caa_curr->property);
+    caa_curr->plength =
+      ares_strlen(ARES_SET_NUL_TERMINATED(const char *, caa_curr->property));
 
-    ptr = ares_dns_rr_get_bin(rr, ARES_RR_CAA_VALUE, &ptr_len);
+    ptr = ares_dns_rr_get_bin_sized(rr, ARES_RR_CAA_VALUE, &ptr_len);
     if (ptr == NULL) {
       status = ARES_EBADRESP; /* LCOV_EXCL_LINE: DefensiveCoding */
       goto done;              /* LCOV_EXCL_LINE: DefensiveCoding */
@@ -113,12 +115,13 @@ int ares_parse_caa_reply(const unsigned char *abuf, int alen_int,
 
     /* Callers expect value to be NUL terminated (see struct ares_caa_reply).
      * Zeroed so the copy below leaves the terminator in place. */
-    caa_curr->value = ares_malloc_zero(ptr_len + 1);
-    if (caa_curr->value == NULL) {
+    value = ares_malloc_zero(ptr_len + 1);
+    if (value == NULL) {
       status = ARES_ENOMEM; /* LCOV_EXCL_LINE: OutOfMemory */
       goto done;            /* LCOV_EXCL_LINE: OutOfMemory */
     }
-    memcpy(caa_curr->value, ptr, ptr_len);
+    memcpy(value, ptr, ptr_len);
+    caa_curr->value  = value;
     caa_curr->length = ptr_len;
   }
 

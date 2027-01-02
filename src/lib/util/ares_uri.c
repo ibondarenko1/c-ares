@@ -33,13 +33,13 @@
 
 struct ares_uri {
   char                scheme[16];
-  char               *username;
-  char               *password;
+  char * ARES_NUL_TERMINATED username;
+  char * ARES_NUL_TERMINATED password;
   unsigned short      port;
   char                host[256];
-  char               *path;
+  char * ARES_NUL_TERMINATED path;
   ares_htable_dict_t *query;
-  char               *fragment;
+  char * ARES_NUL_TERMINATED fragment;
 };
 
 /* RFC3986 character set notes:
@@ -300,7 +300,7 @@ static ares_bool_t ares_uri_buf_isvalid(ares_buf_t *buf,
 
 ares_status_t ares_uri_set_scheme(ares_uri_t *uri, const char *scheme)
 {
-  ares_buf_t   *buf;
+  ares_buf_t * ARES_SINGLE buf;
   unsigned char b;
   size_t        len;
 
@@ -313,7 +313,8 @@ ares_status_t ares_uri_set_scheme(ares_uri_t *uri, const char *scheme)
     return ARES_EBADSTR;
   }
 
-  buf = ares_buf_create_const((const unsigned char *)scheme, len);
+  buf =
+    ares_buf_create_const((const unsigned char *)ARES_STR_BOUNDS(scheme), len);
   if (buf == NULL) {
     return ARES_ENOMEM;
   }
@@ -327,7 +328,7 @@ ares_status_t ares_uri_set_scheme(ares_uri_t *uri, const char *scheme)
   ares_buf_destroy(buf);
 
   ares_strcpy(uri->scheme, scheme, sizeof(uri->scheme));
-  ares_str_lower(uri->scheme);
+  ares_str_lower(ARES_STR_FROM_ARRAY(uri->scheme));
 
   return ARES_SUCCESS;
 }
@@ -338,17 +339,20 @@ const char *ares_uri_get_scheme(const ares_uri_t *uri)
     return NULL;
   }
 
-  return uri->scheme;
+  return ARES_STR_FROM_ARRAY(uri->scheme);
 }
 
-static ares_status_t ares_uri_set_username_own(ares_uri_t *uri, char *username)
+static ares_status_t
+  ares_uri_set_username_own(ares_uri_t                *uri,
+                            char * ARES_NUL_TERMINATED username)
 {
   if (uri == NULL) {
     return ARES_EFORMERR;
   }
 
-  if (username != NULL && (!ares_str_isprint(username, ares_strlen(username)) ||
-                           ares_strlen(username) == 0)) {
+  if (username != NULL &&
+      (!ares_str_isprint(ARES_STR_BOUNDS(username), ares_strlen(username)) ||
+       ares_strlen(username) == 0)) {
     return ARES_EBADSTR;
   }
 
@@ -361,7 +365,7 @@ static ares_status_t ares_uri_set_username_own(ares_uri_t *uri, char *username)
 ares_status_t ares_uri_set_username(ares_uri_t *uri, const char *username)
 {
   ares_status_t status;
-  char         *temp = NULL;
+  char * ARES_NUL_TERMINATED temp = NULL;
 
   if (uri == NULL) {
     return ARES_EFORMERR;
@@ -391,13 +395,16 @@ const char *ares_uri_get_username(const ares_uri_t *uri)
   return uri->username;
 }
 
-static ares_status_t ares_uri_set_password_own(ares_uri_t *uri, char *password)
+static ares_status_t
+  ares_uri_set_password_own(ares_uri_t                *uri,
+                            char * ARES_NUL_TERMINATED password)
 {
   if (uri == NULL) {
     return ARES_EFORMERR;
   }
 
-  if (password != NULL && !ares_str_isprint(password, ares_strlen(password))) {
+  if (password != NULL &&
+      !ares_str_isprint(ARES_STR_BOUNDS(password), ares_strlen(password))) {
     return ARES_EBADSTR;
   }
 
@@ -409,7 +416,7 @@ static ares_status_t ares_uri_set_password_own(ares_uri_t *uri, char *password)
 ares_status_t ares_uri_set_password(ares_uri_t *uri, const char *password)
 {
   ares_status_t status;
-  char         *temp = NULL;
+  char * ARES_NUL_TERMINATED temp = NULL;
 
   if (uri == NULL) {
     return ARES_EFORMERR;
@@ -445,7 +452,7 @@ ares_status_t ares_uri_set_host(ares_uri_t *uri, const char *host)
   size_t           addrlen;
   size_t           host_len;
   char             hoststr[256];
-  ares_buf_t      *hostbuf   = NULL;
+  ares_buf_t * ARES_SINGLE hostbuf   = NULL;
   ares_bool_t      has_scope = ARES_FALSE;
   ares_status_t    status    = ARES_SUCCESS;
 
@@ -454,7 +461,8 @@ ares_status_t ares_uri_set_host(ares_uri_t *uri, const char *host)
     return ARES_EFORMERR;
   }
 
-  hostbuf = ares_buf_create_const((const unsigned char *)host, host_len);
+  hostbuf = ares_buf_create_const((const unsigned char *)ARES_STR_BOUNDS(host),
+                                  host_len);
   if (hostbuf == NULL) {
     return ARES_ENOMEM;
   }
@@ -489,7 +497,7 @@ ares_status_t ares_uri_set_host(ares_uri_t *uri, const char *host)
   /* If its an IP address, normalize it */
   memset(&addr, 0, sizeof(addr));
   addr.family = AF_UNSPEC;
-  if (ares_dns_pton(hoststr, &addr, &addrlen) != NULL) {
+  if (ares_dns_pton(ARES_STR_FROM_ARRAY(hoststr), &addr, &addrlen) != NULL) {
     char ipaddr[INET6_ADDRSTRLEN];
     ares_inet_ntop(addr.family, &addr.addr, ipaddr, sizeof(ipaddr));
     /* Only IPv6 is allowed to have a scope */
@@ -499,9 +507,10 @@ ares_status_t ares_uri_set_host(ares_uri_t *uri, const char *host)
     }
 
     if (has_scope) {
-      ares_buf_t *outbuf;
+      ares_buf_t * ARES_SINGLE outbuf;
 
-      if (ares_strlen(ipaddr) + 1 + ares_buf_len(hostbuf) >=
+      if (ares_strlen(ARES_STR_FROM_ARRAY(ipaddr)) + 1 +
+            ares_buf_len(hostbuf) >=
           sizeof(uri->host)) {
         status = ARES_EFORMERR;
         goto done;
@@ -513,7 +522,7 @@ ares_status_t ares_uri_set_host(ares_uri_t *uri, const char *host)
         goto done;
       }
 
-      status = ares_buf_append_str(outbuf, ipaddr);
+      status = ares_buf_append_str(outbuf, ARES_STR_FROM_ARRAY(ipaddr));
       if (status == ARES_SUCCESS) {
         status = ares_buf_append_byte(outbuf, '%');
       }
@@ -531,7 +540,7 @@ ares_status_t ares_uri_set_host(ares_uri_t *uri, const char *host)
       goto done;
     }
 
-    ares_strcpy(uri->host, ipaddr, sizeof(uri->host));
+    ares_strcpy(uri->host, ARES_STR_FROM_ARRAY(ipaddr), sizeof(uri->host));
     goto done;
   }
 
@@ -554,7 +563,7 @@ const char *ares_uri_get_host(const ares_uri_t *uri)
     return NULL;
   }
 
-  return uri->host;
+  return ARES_STR_FROM_ARRAY(uri->host);
 }
 
 ares_status_t ares_uri_set_port(ares_uri_t *uri, unsigned short port)
@@ -575,12 +584,12 @@ unsigned short ares_uri_get_port(const ares_uri_t *uri)
 }
 
 /* URI spec says path normalization is a requirement */
-static char *ares_uri_path_normalize(const char *path)
+static char * ARES_NUL_TERMINATED ares_uri_path_normalize(const char *path)
 {
   ares_status_t status;
-  ares_array_t *arr     = NULL;
-  ares_buf_t   *outpath = NULL;
-  ares_buf_t   *inpath  = NULL;
+  ares_array_t * ARES_SINGLE arr     = NULL;
+  ares_buf_t * ARES_SINGLE   outpath = NULL;
+  ares_buf_t * ARES_SINGLE   inpath  = NULL;
   ares_ssize_t  i;
   size_t        j;
   size_t        len;
@@ -589,7 +598,8 @@ static char *ares_uri_path_normalize(const char *path)
   ares_bool_t   trailing_slash = ARES_FALSE;
 
   path_len = ares_strlen(path);
-  inpath   = ares_buf_create_const((const unsigned char *)path, path_len);
+  inpath   = ares_buf_create_const((const unsigned char *)ARES_STR_BOUNDS(path),
+                                   path_len);
   if (inpath == NULL) {
     status = ARES_ENOMEM;
     goto done;
@@ -616,8 +626,8 @@ static char *ares_uri_path_normalize(const char *path)
   }
 
   for (i = 0; i < (ares_ssize_t)ares_array_len(arr); i++) {
-    const char **strptr = ares_array_at(arr, (size_t)i);
-    const char  *str    = *strptr;
+    const char ** ARES_SINGLE        strptr = ares_array_at(arr, (size_t)i);
+    const char * ARES_NUL_TERMINATED str    = *strptr;
 
     /* RFC 3986 section 5.2.4 preserves '/' for terminal '/.' and '/..'. */
     if ((size_t)i == ares_array_len(arr) - 1 &&
@@ -645,8 +655,8 @@ static char *ares_uri_path_normalize(const char *path)
 
   len = ares_array_len(arr);
   for (j = 0; j < len; j++) {
-    const char **strptr = ares_array_at(arr, j);
-    const char  *str    = *strptr;
+    const char ** ARES_SINGLE        strptr = ares_array_at(arr, j);
+    const char * ARES_NUL_TERMINATED str    = *strptr;
     status              = ares_buf_append_str(outpath, str);
     if (status != ARES_SUCCESS) {
       goto done;
@@ -675,13 +685,14 @@ done:
 
 ares_status_t ares_uri_set_path(ares_uri_t *uri, const char *path)
 {
-  char *temp = NULL;
+  char * ARES_NUL_TERMINATED temp = NULL;
 
   if (uri == NULL) {
     return ARES_EFORMERR;
   }
 
-  if (path != NULL && !ares_str_isprint(path, ares_strlen(path))) {
+  if (path != NULL &&
+      !ares_str_isprint(ARES_STR_BOUNDS(path), ares_strlen(path))) {
     return ARES_EBADSTR;
   }
 
@@ -714,8 +725,9 @@ ares_status_t ares_uri_set_query_key(ares_uri_t *uri, const char *key,
     return ARES_EFORMERR;
   }
 
-  if (!ares_str_isprint(key, ares_strlen(key)) ||
-      (val != NULL && !ares_str_isprint(val, ares_strlen(val)))) {
+  if (!ares_str_isprint(ARES_STR_BOUNDS(key), ares_strlen(key)) ||
+      (val != NULL &&
+       !ares_str_isprint(ARES_STR_BOUNDS(val), ares_strlen(val)))) {
     return ARES_EBADSTR;
   }
 
@@ -728,7 +740,7 @@ ares_status_t ares_uri_set_query_key(ares_uri_t *uri, const char *key,
 ares_status_t ares_uri_del_query_key(ares_uri_t *uri, const char *key)
 {
   if (uri == NULL || key == NULL || *key == 0 ||
-      !ares_str_isprint(key, ares_strlen(key))) {
+      !ares_str_isprint(ARES_STR_BOUNDS(key), ares_strlen(key))) {
     return ARES_EFORMERR;
   }
 
@@ -741,10 +753,10 @@ ares_status_t ares_uri_del_query_key(ares_uri_t *uri, const char *key)
 
 const char *ares_uri_get_query_key(const ares_uri_t *uri, const char *key)
 {
-  const char *val = NULL;
+  const char * ARES_NUL_TERMINATED val = NULL;
 
   if (uri == NULL || key == NULL || *key == 0 ||
-      !ares_str_isprint(key, ares_strlen(key))) {
+      !ares_str_isprint(ARES_STR_BOUNDS(key), ares_strlen(key))) {
     return NULL;
   }
 
@@ -774,13 +786,16 @@ size_t ares_uri_num_query_keys(const ares_uri_t *uri)
   return ares_htable_dict_num_keys(uri->query);
 }
 
-static ares_status_t ares_uri_set_fragment_own(ares_uri_t *uri, char *fragment)
+static ares_status_t
+  ares_uri_set_fragment_own(ares_uri_t                *uri,
+                            char * ARES_NUL_TERMINATED fragment)
 {
   if (uri == NULL) {
     return ARES_EFORMERR;
   }
 
-  if (fragment != NULL && !ares_str_isprint(fragment, ares_strlen(fragment))) {
+  if (fragment != NULL &&
+      !ares_str_isprint(ARES_STR_BOUNDS(fragment), ares_strlen(fragment))) {
     return ARES_EBADSTR;
   }
 
@@ -792,7 +807,7 @@ static ares_status_t ares_uri_set_fragment_own(ares_uri_t *uri, char *fragment)
 ares_status_t ares_uri_set_fragment(ares_uri_t *uri, const char *fragment)
 {
   ares_status_t status;
-  char         *temp = NULL;
+  char * ARES_NUL_TERMINATED temp = NULL;
 
   if (uri == NULL) {
     return ARES_EFORMERR;
@@ -824,7 +839,7 @@ const char *ares_uri_get_fragment(const ares_uri_t *uri)
 static ares_status_t ares_uri_encode_buf(ares_buf_t *buf, const char *str,
                                          ares_bool_t (*ischr)(char))
 {
-  ares_buf_t   *src;
+  ares_buf_t * ARES_SINGLE src;
   size_t        len;
   unsigned char b;
   ares_status_t status = ARES_SUCCESS;
@@ -838,7 +853,7 @@ static ares_status_t ares_uri_encode_buf(ares_buf_t *buf, const char *str,
     return ARES_SUCCESS;
   }
 
-  src = ares_buf_create_const((const unsigned char *)str, len);
+  src = ares_buf_create_const((const unsigned char *)ARES_STR_BOUNDS(str), len);
   if (src == NULL) {
     return ARES_ENOMEM;
   }
@@ -871,7 +886,7 @@ static ares_status_t ares_uri_write_scheme(const ares_uri_t *uri,
 {
   ares_status_t status;
 
-  status = ares_buf_append_str(buf, uri->scheme);
+  status = ares_buf_append_str(buf, ARES_STR_FROM_ARRAY(uri->scheme));
   if (status != ARES_SUCCESS) {
     return status;
   }
@@ -914,7 +929,7 @@ static ares_status_t ares_uri_write_authority(const ares_uri_t *uri,
   }
 
   /* We need to write ipv6 addresses with [ ] */
-  if (ares_strchr(uri->host, '%') != NULL) {
+  if (ares_strchr(ARES_STR_FROM_ARRAY(uri->host), '%') != NULL) {
     /* If we have a % in the name, it must be ipv6 link local scope, so we
      * don't need to check anything else */
     is_ipv6 = ARES_TRUE;
@@ -924,7 +939,8 @@ static ares_status_t ares_uri_write_authority(const ares_uri_t *uri,
     size_t           addrlen;
     memset(&addr, 0, sizeof(addr));
     addr.family = AF_INET6;
-    if (ares_dns_pton(uri->host, &addr, &addrlen) != NULL) {
+    if (ares_dns_pton(ARES_STR_FROM_ARRAY(uri->host), &addr, &addrlen) !=
+        NULL) {
       is_ipv6 = ARES_TRUE;
     }
   }
@@ -936,7 +952,7 @@ static ares_status_t ares_uri_write_authority(const ares_uri_t *uri,
     }
   }
 
-  status = ares_buf_append_str(buf, uri->host);
+  status = ares_buf_append_str(buf, ARES_STR_FROM_ARRAY(uri->host));
   if (status != ARES_SUCCESS) {
     return status;
   }
@@ -989,7 +1005,7 @@ static ares_status_t ares_uri_write_query(const ares_uri_t *uri,
                                           ares_buf_t       *buf)
 {
   ares_status_t status;
-  ares_array_t *keys;
+  ares_array_t * ARES_SINGLE keys;
   size_t        num_keys;
   size_t        i;
 
@@ -1010,9 +1026,9 @@ static ares_status_t ares_uri_write_query(const ares_uri_t *uri,
   }
 
   for (i = 0; i < num_keys; i++) {
-    const char **keyptr = ares_array_at(keys, i);
-    const char  *key    = *keyptr;
-    const char  *val;
+    const char ** ARES_SINGLE        keyptr = ares_array_at(keys, i);
+    const char * ARES_NUL_TERMINATED key    = *keyptr;
+    const char * ARES_NUL_TERMINATED val;
 
     if (i != 0) {
       status = ares_buf_append_byte(buf, '&');
@@ -1077,7 +1093,8 @@ ares_status_t ares_uri_write_buf(const ares_uri_t *uri, ares_buf_t *buf)
     return ARES_EFORMERR;
   }
 
-  if (ares_strlen(uri->scheme) == 0 || ares_strlen(uri->host) == 0) {
+  if (ares_strlen(ARES_STR_FROM_ARRAY(uri->scheme)) == 0 ||
+      ares_strlen(ARES_STR_FROM_ARRAY(uri->host)) == 0) {
     return ARES_ENODATA;
   }
 
@@ -1115,9 +1132,10 @@ done:
   return status;
 }
 
-ares_status_t ares_uri_write(char **out, const ares_uri_t *uri)
+ares_status_t ares_uri_write(char * ARES_NUL_TERMINATED *out,
+                             const ares_uri_t           *uri)
 {
-  ares_buf_t   *buf;
+  ares_buf_t * ARES_SINGLE buf;
   ares_status_t status;
 
   if (out == NULL || uri == NULL) {
@@ -1143,9 +1161,9 @@ ares_status_t ares_uri_write(char **out, const ares_uri_t *uri)
 
 static ares_status_t ares_uri_decode_buf(ares_buf_t *src, ares_bool_t is_query,
                                          ares_bool_t must_be_printable,
-                                         char      **out)
+                                         char * ARES_NUL_TERMINATED *out)
 {
-  ares_buf_t   *dst    = NULL;
+  ares_buf_t * ARES_SINGLE dst    = NULL;
   ares_status_t status = ARES_SUCCESS;
   unsigned char b;
   unsigned char h1;
@@ -1234,7 +1252,7 @@ static ares_status_t ares_uri_parse_scheme(ares_uri_t *uri, ares_buf_t *buf)
     return status;
   }
 
-  status = ares_uri_set_scheme(uri, scheme);
+  status = ares_uri_set_scheme(uri, ARES_STR_FROM_ARRAY(scheme));
   if (status != ARES_SUCCESS) {
     return status;
   }
@@ -1251,8 +1269,8 @@ static ares_status_t ares_uri_parse_userinfo(ares_uri_t *uri, ares_buf_t *buf)
   size_t        username_len;
   size_t        part_len;
   ares_bool_t   has_password = ARES_FALSE;
-  ares_buf_t   *part         = NULL;
-  char         *temp         = NULL;
+  ares_buf_t * ARES_SINGLE   part         = NULL;
+  char * ARES_NUL_TERMINATED temp         = NULL;
   ares_status_t status;
 
   ares_buf_tag(buf);
@@ -1397,7 +1415,7 @@ static ares_status_t ares_uri_parse_hostport(ares_uri_t *uri, ares_buf_t *buf)
     }
   }
 
-  status = ares_uri_set_host(uri, host);
+  status = ares_uri_set_host(uri, ARES_STR_FROM_ARRAY(host));
   if (status != ARES_SUCCESS) {
     return status;
   }
@@ -1434,7 +1452,7 @@ static ares_status_t ares_uri_parse_hostport(ares_uri_t *uri, ares_buf_t *buf)
     return ARES_EBADSTR;
   }
 
-  if (!ares_parse_port(port, &parsed_port, ARES_TRUE)) {
+  if (!ares_parse_port(ARES_STR_FROM_ARRAY(port), &parsed_port, ARES_TRUE)) {
     return ARES_EBADSTR;
   }
 
@@ -1450,7 +1468,7 @@ static ares_status_t ares_uri_parse_authority(ares_uri_t *uri, ares_buf_t *buf)
 {
   ares_status_t status;
   size_t        bytes;
-  ares_buf_t   *auth = NULL;
+  ares_buf_t * ARES_SINGLE auth = NULL;
 
   ares_buf_tag(buf);
 
@@ -1491,8 +1509,8 @@ done:
 static ares_status_t ares_uri_parse_path(ares_uri_t *uri, ares_buf_t *buf)
 {
   unsigned char b;
-  ares_buf_t   *pathbuf = NULL;
-  char         *path    = NULL;
+  ares_buf_t * ARES_SINGLE   pathbuf = NULL;
+  char * ARES_NUL_TERMINATED path    = NULL;
   ares_status_t status;
 
   if (ares_buf_len(buf) == 0) {
@@ -1541,10 +1559,10 @@ done:
 static ares_status_t ares_uri_parse_query_buf(ares_uri_t *uri, ares_buf_t *buf)
 {
   ares_status_t status = ARES_SUCCESS;
-  ares_buf_t   *keybuf = NULL;
-  ares_buf_t   *valbuf = NULL;
-  char         *key    = NULL;
-  char         *val    = NULL;
+  ares_buf_t * ARES_SINGLE   keybuf = NULL;
+  ares_buf_t * ARES_SINGLE   valbuf = NULL;
+  char * ARES_NUL_TERMINATED key    = NULL;
+  char * ARES_NUL_TERMINATED val    = NULL;
 
   while (ares_buf_len(buf) > 0) {
     unsigned char b = 0;
@@ -1642,7 +1660,7 @@ static ares_status_t ares_uri_parse_query(ares_uri_t *uri, ares_buf_t *buf)
 {
   unsigned char b;
   ares_status_t status;
-  ares_buf_t   *query = NULL;
+  ares_buf_t * ARES_SINGLE query = NULL;
   size_t        len;
 
   if (ares_buf_len(buf) == 0) {
@@ -1683,7 +1701,7 @@ static ares_status_t ares_uri_parse_query(ares_uri_t *uri, ares_buf_t *buf)
 static ares_status_t ares_uri_parse_fragment(ares_uri_t *uri, ares_buf_t *buf)
 {
   unsigned char b;
-  char         *fragment = NULL;
+  char * ARES_NUL_TERMINATED fragment = NULL;
   ares_status_t status;
 
   if (ares_buf_len(buf) == 0) {
@@ -1784,7 +1802,7 @@ done:
 ares_status_t ares_uri_parse(ares_uri_t **out, const char *str)
 {
   ares_status_t status;
-  ares_buf_t   *buf = NULL;
+  ares_buf_t * ARES_SINGLE buf = NULL;
 
   if (out == NULL || str == NULL) {
     return ARES_EFORMERR;

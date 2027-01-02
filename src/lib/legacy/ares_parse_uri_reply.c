@@ -34,8 +34,8 @@ int ares_parse_uri_reply(const unsigned char *abuf, int alen_int,
   size_t                 alen;
   struct ares_uri_reply *uri_head = NULL;
   struct ares_uri_reply *uri_last = NULL;
-  struct ares_uri_reply *uri_curr;
-  ares_dns_record_t     *dnsrec = NULL;
+  struct ares_uri_reply * ARES_SINGLE uri_curr;
+  ares_dns_record_t * ARES_SINGLE     dnsrec = NULL;
   size_t                 i;
 
   *uri_out = NULL;
@@ -89,7 +89,8 @@ int ares_parse_uri_reply(const unsigned char *abuf, int alen_int,
 
     uri_curr->priority = ares_dns_rr_get_u16(rr, ARES_RR_URI_PRIORITY);
     uri_curr->weight   = ares_dns_rr_get_u16(rr, ARES_RR_URI_WEIGHT);
-    uri_curr->uri = ares_strdup(ares_dns_rr_get_str(rr, ARES_RR_URI_TARGET));
+    uri_curr->uri      = ARES_SET_SINGLE(
+      char *, ares_strdup(ares_dns_rr_get_str(rr, ARES_RR_URI_TARGET)));
     uri_curr->ttl      = ares_dns_ttl_as_int(ares_dns_rr_get_ttl(rr));
 
     if (uri_curr->uri == NULL) {

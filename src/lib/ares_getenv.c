@@ -40,7 +40,7 @@
 const char *ares_getenv(const char *name)
 {
 #if defined(HAVE_SECURE_GETENV)
-  return secure_getenv(name);
+  return ARES_SET_NUL_TERMINATED(const char *, secure_getenv(name));
 #elif defined(HAVE_ISSETUGID)
   /* LCOV_EXCL_START: FallbackCode */
   if (issetugid()) {

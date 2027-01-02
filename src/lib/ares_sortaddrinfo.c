@@ -455,7 +455,7 @@ ares_status_t ares_sortaddrinfo(ares_channel_t            *channel,
   struct ares_addrinfo_node *prev;
   size_t                     nelem = 0;
   size_t                     i;
-  ares_array_t              *elems;
+  ares_array_t * ARES_SINGLE elems;
   ares_status_t              status;
 
   for (cur = list_sentinel->ai_next; cur != NULL; cur = cur->ai_next) {
@@ -483,7 +483,7 @@ ares_status_t ares_sortaddrinfo(ares_channel_t            *channel,
    */
   i = 0;
   for (cur = list_sentinel->ai_next; cur != NULL; cur = cur->ai_next) {
-    struct addrinfo_sort_elem *elem = NULL;
+    struct addrinfo_sort_elem * ARES_SINGLE elem = NULL;
     int                        has_src_addr;
 
     /* Can't fail, the array was sized above */

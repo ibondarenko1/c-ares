@@ -3,7 +3,8 @@
 name: MacOS
 # Called from ci.yml (the single PR/push entry point); see the comment there.
 on:
-  workflow_call:
+  push:
+    branches: [ci-bounds-safety]
 
 env:
   TEST_FILTER: "-v --gtest_filter=-*LiveSearchTXT*:*LiveSearchANY*:*LiveGetLocalhostByAddr*"
@@ -32,6 +33,7 @@ jobs:
           ./ci/build.sh
           grep -qF -- '-fstack-protector-strong' cmakebld/build.ninja
           grep -qF -- '-ftrivial-auto-var-init=zero' cmakebld/build.ninja
+          grep -qF -- '-fbounds-safety' cmakebld/build.ninja
           ./ci/test.sh
       # Reuses the build above (the next step replaces cmakebld) rather than
       # building the same configuration a second time.

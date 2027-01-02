@@ -47,7 +47,7 @@ void ares_free_data(void *dataptr)
 {
   while (dataptr != NULL) {
     struct ares_data *ptr;
-    void             *next_data = NULL;
+    void * ARES_SINGLE next_data = NULL;
 
 #ifdef __INTEL_COMPILER
 #  pragma warning(push)
@@ -55,8 +55,8 @@ void ares_free_data(void *dataptr)
     /* 1684: conversion from pointer to same-sized integral type */
 #endif
 
-    ptr = (void *)ARES_UNSAFE_BUFFERS((char *)dataptr -
-                                      offsetof(struct ares_data, data));
+    ptr = ARES_SET_SINGLE(struct ares_data *,
+                          (size_t)dataptr - offsetof(struct ares_data, data));
 
 #ifdef __INTEL_COMPILER
 #  pragma warning(pop)

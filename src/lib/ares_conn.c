@@ -253,7 +253,8 @@ void ares_conn_sock_state_cb_update(ares_conn_t            *conn,
   conn->state_flags |= flags;
 }
 
-ares_conn_err_t ares_conn_read_raw(ares_conn_t *conn, void *data, size_t len,
+ares_conn_err_t ares_conn_read_raw(ares_conn_t              *conn,
+                                   void * ARES_SIZED_BY(len) data, size_t len,
                                    size_t *read_bytes)
 {
   ares_channel_t *channel = conn->server->channel;
@@ -400,7 +401,8 @@ static ares_status_t ares_conn_set_self_ip(ares_conn_t *conn, ares_bool_t early)
   return ARES_SUCCESS;
 }
 
-ares_conn_err_t ares_conn_write_raw(ares_conn_t *conn, const void *data,
+ares_conn_err_t ares_conn_write_raw(ares_conn_t                    *conn,
+                                    const void * ARES_SIZED_BY(len) data,
                                     size_t len, size_t *written)
 {
   ares_channel_t         *channel = conn->server->channel;
@@ -475,7 +477,8 @@ done:
   return err;
 }
 
-ares_conn_err_t ares_conn_read(ares_conn_t *conn, void *data, size_t len,
+ares_conn_err_t ares_conn_read(ares_conn_t              *conn,
+                               void * ARES_SIZED_BY(len) data, size_t len,
                                size_t *read_bytes)
 {
   if (conn->flags & ARES_CONN_FLAG_TLS) {
@@ -628,7 +631,7 @@ ares_status_t ares_open_connection(ares_conn_t   **conn_out,
   ares_socklen_t          salen = sizeof(sa_storage);
   struct sockaddr        *sa    = (struct sockaddr *)&sa_storage;
   ares_conn_t            *conn;
-  ares_llist_node_t      *node  = NULL;
+  ares_llist_node_t * ARES_SINGLE node = NULL;
   int                     stype;
   ares_conn_state_flags_t state_flags;
 
@@ -819,7 +822,7 @@ done:
 
 ares_conn_t *ares_conn_from_fd(const ares_channel_t *channel, ares_socket_t fd)
 {
-  ares_llist_node_t *node;
+  ares_llist_node_t * ARES_SINGLE node;
 
   node = ares_htable_asvp_get_direct(channel->connnode_by_socket, fd);
   if (node == NULL) {

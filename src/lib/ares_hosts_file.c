@@ -129,7 +129,7 @@ struct ares_hosts_file {
   ares_hosts_file_ident_t ident;
   /*! cache the filename so we know if the filename changes it automatically
    *  invalidates the cache */
-  char                   *filename;
+  char * ARES_NUL_TERMINATED filename;
   /*! address (normalized str) -> cached reverse entry (ares_hosts_entry_t).
    *  Owns the entry via ares_hosts_entry_destroy_cb (reference counted). */
   ares_htable_strvp_t    *iphash;
@@ -187,11 +187,12 @@ const void *ares_dns_pton(const char *ipaddr, struct ares_addr *addr,
   return ptr;
 }
 
-static ares_bool_t ares_normalize_ipaddr(const char *ipaddr, char *out,
+static ares_bool_t ares_normalize_ipaddr(const char                     *ipaddr,
+                                         char * ARES_COUNTED_BY(out_len) out,
                                          size_t out_len)
 {
   struct ares_addr data;
-  const void      *addr;
+  const void * ARES_SINGLE addr;
   size_t           addr_len = 0;
 
   memset(&data, 0, sizeof(data));
@@ -288,11 +289,13 @@ fail:
 static ares_bool_t ares_hosts_strlist_contains(ares_llist_t *list,
                                                const char   *ipaddr)
 {
-  ares_llist_node_t *node;
+  ares_llist_node_t * ARES_SINGLE node;
 
   for (node = ares_llist_node_first(list); node != NULL;
        node = ares_llist_node_next(node)) {
-    if (ares_strcaseeq(ares_llist_node_val(node), ipaddr)) {
+    if (ares_strcaseeq(
+          ARES_SET_NUL_TERMINATED(const char *, ares_llist_node_val(node)),
+          ipaddr)) {
       return ARES_TRUE;
     }
   }
@@ -301,13 +304,14 @@ static ares_bool_t ares_hosts_strlist_contains(ares_llist_t *list,
 }
 
 /* Append a string copy to a list, returning the stored copy (or NULL on OOM) */
-static char *ares_hosts_list_append_strdup(ares_llist_t *list, const char *str)
+static char * ARES_NUL_TERMINATED
+ares_hosts_list_append_strdup(ares_llist_t *list, const char *str)
 {
-  char *tmp = ares_strdup(str);
+  char * ARES_NUL_TERMINATED tmp = ares_strdup(str);
   if (tmp == NULL) {
     return NULL; /* LCOV_EXCL_LINE: OutOfMemory */
   }
-  if (ares_llist_insert_last(list, tmp) == NULL) {
+  if (ares_llist_insert_last(list, ARES_STR_BOUNDS(tmp)) == NULL) {
     ares_free(tmp); /* LCOV_EXCL_LINE: OutOfMemory */
     return NULL;    /* LCOV_EXCL_LINE: OutOfMemory */
   }
@@ -320,7 +324,8 @@ static ares_status_t ares_hosts_reverse_entry(ares_hosts_file_t   *hosts,
                                               const char          *ipaddr,
                                               ares_hosts_entry_t **out)
 {
-  ares_hosts_entry_t *rev = ares_htable_strvp_get_direct(hosts->iphash, ipaddr);
+  ares_hosts_entry_t * ARES_SINGLE rev =
+    ares_htable_strvp_get_direct(hosts->iphash, ipaddr);
 
   if (rev != NULL) {
     *out = rev;
@@ -368,16 +373,18 @@ static ares_status_t ares_hosts_file_add(ares_hosts_file_t   *hosts,
                                          ares_llist_t        *multi_names,
                                          ares_hosts_entry_t  *entry)
 {
-  const char        *ipaddr = ares_llist_first_val(entry->ips);
-  ares_llist_node_t *node;
+  const char * ARES_NUL_TERMINATED ipaddr =
+    ARES_SET_NUL_TERMINATED(const char *, ares_llist_first_val(entry->ips));
+  ares_llist_node_t * ARES_SINGLE node;
   ares_status_t      status = ARES_SUCCESS;
 
   for (node = ares_llist_node_first(entry->hosts); node != NULL;
        node = ares_llist_node_next(node)) {
-    const char         *host = ares_llist_node_val(node);
-    ares_hosts_entry_t *rev;
-    ares_hosts_entry_t *cur;
-    ares_llist_t       *m;
+    const char * ARES_NUL_TERMINATED host =
+      ARES_SET_NUL_TERMINATED(const char *, ares_llist_node_val(node));
+    ares_hosts_entry_t * ARES_SINGLE rev;
+    ares_hosts_entry_t * ARES_SINGLE cur;
+    ares_llist_t * ARES_SINGLE       m;
 
     /* Reverse entry for this line's ip */
     status = ares_hosts_reverse_entry(hosts, ipaddr, &rev);
@@ -413,8 +420,9 @@ static ares_status_t ares_hosts_file_add(ares_hosts_file_t   *hosts,
     if (m == NULL) {
       /* Second distinct address: start tracking host's address list.  Seed it
        * with its existing first address followed by this one. */
-      const char *first_ip = ares_llist_first_val(cur->ips);
-      char       *hostcopy;
+      const char * ARES_NUL_TERMINATED first_ip =
+        ARES_SET_NUL_TERMINATED(const char *, ares_llist_first_val(cur->ips));
+      char * ARES_NUL_TERMINATED hostcopy;
 
       m = ares_llist_create(ares_free);
       if (m == NULL) {
@@ -440,7 +448,8 @@ static ares_status_t ares_hosts_file_add(ares_hosts_file_t   *hosts,
         status = ARES_ENOMEM; /* LCOV_EXCL_LINE: OutOfMemory */
         goto done;            /* LCOV_EXCL_LINE: OutOfMemory */
       }
-      if (ares_llist_insert_last(multi_names, hostcopy) == NULL) {
+      if (ares_llist_insert_last(multi_names, ARES_STR_BOUNDS(hostcopy)) ==
+          NULL) {
         status = ARES_ENOMEM; /* LCOV_EXCL_LINE: OutOfMemory */
         goto done;            /* LCOV_EXCL_LINE: OutOfMemory */
       }
@@ -474,7 +483,7 @@ static ares_status_t ares_hosts_build_forward_entry(ares_hosts_file_t   *hosts,
                                                     ares_hosts_entry_t **out)
 {
   ares_hosts_entry_t *ent;
-  ares_llist_node_t  *ipnode;
+  ares_llist_node_t * ARES_SINGLE ipnode;
 
   *out = NULL;
 
@@ -493,8 +502,9 @@ static ares_status_t ares_hosts_build_forward_entry(ares_hosts_file_t   *hosts,
   /* ips = this hostname's addresses, in file order */
   for (ipnode = ares_llist_node_first(flist); ipnode != NULL;
        ipnode = ares_llist_node_next(ipnode)) {
-    if (ares_hosts_list_append_strdup(ent->ips, ares_llist_node_val(ipnode)) ==
-        NULL) {
+    if (ares_hosts_list_append_strdup(
+          ent->ips, ARES_SET_NUL_TERMINATED(
+                      const char *, ares_llist_node_val(ipnode))) == NULL) {
       ares_hosts_entry_destroy(ent); /* LCOV_EXCL_LINE: OutOfMemory */
       return ARES_ENOMEM;            /* LCOV_EXCL_LINE: OutOfMemory */
     }
@@ -506,9 +516,11 @@ static ares_status_t ares_hosts_build_forward_entry(ares_hosts_file_t   *hosts,
    * (canonical + 100 aliases) to bound the StevenBlack blocklist case. */
   for (ipnode = ares_llist_node_first(ent->ips); ipnode != NULL;
        ipnode = ares_llist_node_next(ipnode)) {
-    const char         *ip  = ares_llist_node_val(ipnode);
-    ares_hosts_entry_t *rev = ares_htable_strvp_get_direct(hosts->iphash, ip);
-    ares_llist_node_t  *nnode;
+    const char * ARES_NUL_TERMINATED ip =
+      ARES_SET_NUL_TERMINATED(const char *, ares_llist_node_val(ipnode));
+    ares_hosts_entry_t * ARES_SINGLE rev =
+      ares_htable_strvp_get_direct(hosts->iphash, ip);
+    ares_llist_node_t * ARES_SINGLE nnode;
 
     /* Every ip in ent->ips was recorded during parse and so has an iphash
      * entry; nothing removes from iphash.  Guard anyway so a future change that
@@ -524,7 +536,8 @@ static ares_status_t ares_hosts_build_forward_entry(ares_hosts_file_t   *hosts,
 
     for (nnode = ares_llist_node_first(rev->hosts); nnode != NULL;
          nnode = ares_llist_node_next(nnode)) {
-      const char *nm = ares_llist_node_val(nnode);
+      const char * ARES_NUL_TERMINATED nm =
+        ARES_SET_NUL_TERMINATED(const char *, ares_llist_node_val(nnode));
 
       if (ares_hosts_strlist_contains(ent->hosts, nm)) {
         continue;
@@ -553,13 +566,14 @@ static ares_status_t ares_hosts_finalize(ares_hosts_file_t   *hosts,
                                          ares_htable_strvp_t *multi,
                                          ares_llist_t        *multi_names)
 {
-  ares_llist_node_t *node;
+  ares_llist_node_t * ARES_SINGLE node;
 
   for (node = ares_llist_node_first(multi_names); node != NULL;
        node = ares_llist_node_next(node)) {
-    const char         *name = ares_llist_node_val(node);
-    ares_llist_t       *m    = ares_htable_strvp_get_direct(multi, name);
-    ares_hosts_entry_t *ent;
+    const char * ARES_NUL_TERMINATED name =
+      ARES_SET_NUL_TERMINATED(const char *, ares_llist_node_val(node));
+    ares_llist_t * ARES_SINGLE m = ares_htable_strvp_get_direct(multi, name);
+    ares_hosts_entry_t * ARES_SINGLE ent;
     ares_status_t       status;
 
     status = ares_hosts_build_forward_entry(hosts, m, &ent);
@@ -579,11 +593,12 @@ static ares_status_t ares_hosts_finalize(ares_hosts_file_t   *hosts,
 static ares_bool_t ares_hosts_entry_isdup(ares_hosts_entry_t *entry,
                                           const char         *host)
 {
-  ares_llist_node_t *node;
+  ares_llist_node_t * ARES_SINGLE node;
 
   for (node = ares_llist_node_first(entry->hosts); node != NULL;
        node = ares_llist_node_next(node)) {
-    const char *myhost = ares_llist_node_val(node);
+    const char * ARES_NUL_TERMINATED myhost =
+      ARES_SET_NUL_TERMINATED(const char *, ares_llist_node_val(node));
     if (ares_strcaseeq(myhost, host)) {
       return ARES_TRUE;
     }
@@ -604,7 +619,7 @@ static ares_status_t ares_parse_hosts_hostnames(ares_buf_t         *buf,
   while (ares_buf_len(buf)) {
     static const unsigned char name_end[] = " \t\v\f\r\n#";
     char                       hostname[256];
-    char                      *temp;
+    char * ARES_NUL_TERMINATED temp;
     ares_status_t              status;
     unsigned char              comment = '#';
 
@@ -641,22 +656,22 @@ static ares_status_t ares_parse_hosts_hostnames(ares_buf_t         *buf,
     }
 
     /* Validate it is a valid hostname characterset */
-    if (!ares_is_hostname(hostname)) {
+    if (!ares_is_hostname(ARES_STR_FROM_ARRAY(hostname))) {
       continue;
     }
 
     /* Don't add a duplicate to the same entry */
-    if (ares_hosts_entry_isdup(entry, hostname)) {
+    if (ares_hosts_entry_isdup(entry, ARES_STR_FROM_ARRAY(hostname))) {
       continue;
     }
 
     /* Add to list */
-    temp = ares_strdup(hostname);
+    temp = ares_strdup(ARES_STR_FROM_ARRAY(hostname));
     if (temp == NULL) {
       return ARES_ENOMEM;
     }
 
-    if (ares_llist_insert_last(entry->hosts, temp) == NULL) {
+    if (ares_llist_insert_last(entry->hosts, ARES_STR_BOUNDS(temp)) == NULL) {
       ares_free(temp);
       return ARES_ENOMEM;
     }
@@ -674,7 +689,7 @@ static ares_status_t ares_parse_hosts_ipaddr(ares_buf_t          *buf,
                                              ares_hosts_entry_t **entry_out)
 {
   char                addr[INET6_ADDRSTRLEN];
-  char               *temp;
+  char * ARES_NUL_TERMINATED temp;
   ares_hosts_entry_t *entry = NULL;
   ares_status_t       status;
 
@@ -689,7 +704,7 @@ static ares_status_t ares_parse_hosts_ipaddr(ares_buf_t          *buf,
   }
 
   /* Validate and normalize the ip address format */
-  if (!ares_normalize_ipaddr(addr, addr, sizeof(addr))) {
+  if (!ares_normalize_ipaddr(ARES_STR_FROM_ARRAY(addr), addr, sizeof(addr))) {
     return ARES_EBADSTR;
   }
 
@@ -704,13 +719,13 @@ static ares_status_t ares_parse_hosts_ipaddr(ares_buf_t          *buf,
     return ARES_ENOMEM;
   }
 
-  temp = ares_strdup(addr);
+  temp = ares_strdup(ARES_STR_FROM_ARRAY(addr));
   if (temp == NULL) {
     ares_hosts_entry_destroy(entry);
     return ARES_ENOMEM;
   }
 
-  if (ares_llist_insert_first(entry->ips, temp) == NULL) {
+  if (ares_llist_insert_first(entry->ips, ARES_STR_BOUNDS(temp)) == NULL) {
     ares_free(temp);
     ares_hosts_entry_destroy(entry);
     return ARES_ENOMEM;
@@ -757,17 +772,17 @@ static void ares_hosts_file_ident(const char              *filename,
 static ares_status_t ares_parse_hosts(const char         *filename,
                                       ares_hosts_file_t **out)
 {
-  ares_buf_t             *buf    = NULL;
+  ares_buf_t * ARES_SINGLE          buf    = NULL;
   ares_status_t           status = ARES_EBADRESP;
   ares_hosts_file_t      *hf     = NULL;
-  ares_hosts_entry_t     *entry  = NULL;
+  ares_hosts_entry_t * ARES_SINGLE  entry  = NULL;
   ares_hosts_file_ident_t ident;
   /* Small temporaries tracking ONLY multi-address hostnames: their ip lists
    * (multi) and the order they became multi (multi_names, holding references,
    * not owned, to hostname copies that live in the reverse entries).  For a
    * single-address file these stay empty.  Discarded before returning. */
-  ares_htable_strvp_t    *multi       = NULL;
-  ares_llist_t           *multi_names = NULL;
+  ares_htable_strvp_t * ARES_SINGLE multi       = NULL;
+  ares_llist_t * ARES_SINGLE        multi_names = NULL;
 
   *out = NULL;
 
@@ -932,11 +947,12 @@ static ares_bool_t ares_hosts_expired(const char              *filename,
   return ARES_FALSE;
 }
 
-static ares_status_t ares_hosts_path(const ares_channel_t *channel,
-                                     ares_bool_t use_env, char **path)
+static ares_status_t ares_hosts_path(const ares_channel_t       *channel,
+                                     ares_bool_t                 use_env,
+                                     char * ARES_NUL_TERMINATED *path)
 {
-  char       *path_hosts = NULL;
-  const char *env_hosts  = NULL;
+  char * ARES_NUL_TERMINATED       path_hosts = NULL;
+  const char * ARES_NUL_TERMINATED env_hosts  = NULL;
 
   *path = NULL;
 
@@ -1020,7 +1036,7 @@ static ares_status_t ares_hosts_update(ares_channel_t *channel,
                                        ares_bool_t     use_env)
 {
   ares_status_t status;
-  char         *filename = NULL;
+  char * ARES_NUL_TERMINATED filename = NULL;
 
   status = ares_hosts_path(channel, use_env, &filename);
   if (status != ARES_SUCCESS) {
@@ -1063,7 +1079,8 @@ ares_status_t ares_hosts_search_ipaddr(ares_channel_t *channel,
   }
 
   /* Cached, address-scoped reverse entry (caller does not free) */
-  *entry = ares_htable_strvp_get_direct(channel->hf->iphash, addr);
+  *entry = ares_htable_strvp_get_direct(channel->hf->iphash,
+                                        ARES_STR_FROM_ARRAY(addr));
   if (*entry == NULL) {
     return ARES_ENOTFOUND;
   }
@@ -1102,10 +1119,11 @@ static ares_status_t
                               struct ares_addrinfo_cname **cnames_out)
 {
   struct ares_addrinfo_cname *cname       = NULL;
-  struct ares_addrinfo_cname *cnames      = NULL;
-  struct ares_addrinfo_cname *cnametail   = NULL;
-  const char                 *primaryhost = ares_llist_first_val(entry->hosts);
-  ares_llist_node_t          *node;
+  struct ares_addrinfo_cname * ARES_SINGLE cnames      = NULL;
+  struct ares_addrinfo_cname * ARES_SINGLE cnametail   = NULL;
+  const char * ARES_NUL_TERMINATED         primaryhost =
+    ARES_SET_NUL_TERMINATED(const char *, ares_llist_first_val(entry->hosts));
+  ares_llist_node_t * ARES_SINGLE node;
   ares_status_t               status;
   size_t                      cnt = 0;
 
@@ -1113,7 +1131,8 @@ static ares_status_t
   node = ares_llist_node_next(ares_llist_node_first(entry->hosts));
 
   while (node != NULL) {
-    const char *host = ares_llist_node_val(node);
+    const char * ARES_NUL_TERMINATED host =
+      ARES_SET_NUL_TERMINATED(const char *, ares_llist_node_val(node));
 
     /* Cap aliases (ARES_HOSTS_MAX_ALIASES); some people use
      * https://github.com/StevenBlack/hosts and we don't need 200k+ aliases */
@@ -1128,13 +1147,13 @@ static ares_status_t
       goto done;            /* LCOV_EXCL_LINE: OutOfMemory */
     }
 
-    cname->alias = ares_strdup(host);
+    cname->alias = ARES_SET_SINGLE(char *, ares_strdup(host));
     if (cname->alias == NULL) {
       status = ARES_ENOMEM; /* LCOV_EXCL_LINE: OutOfMemory */
       goto done;            /* LCOV_EXCL_LINE: OutOfMemory */
     }
 
-    cname->name = ares_strdup(primaryhost);
+    cname->name = ARES_SET_SINGLE(char *, ares_strdup(primaryhost));
     if (cname->name == NULL) {
       status = ARES_ENOMEM; /* LCOV_EXCL_LINE: OutOfMemory */
       goto done;            /* LCOV_EXCL_LINE: OutOfMemory */
@@ -1151,7 +1170,7 @@ static ares_status_t
       goto done;            /* LCOV_EXCL_LINE: OutOfMemory */
     }
 
-    cname->name = ares_strdup(primaryhost);
+    cname->name = ARES_SET_SINGLE(char *, ares_strdup(primaryhost));
     if (cname->name == NULL) {
       status = ARES_ENOMEM; /* LCOV_EXCL_LINE: OutOfMemory */
       goto done;            /* LCOV_EXCL_LINE: OutOfMemory */
@@ -1176,10 +1195,10 @@ ares_status_t ares_hosts_entry_to_addrinfo(const ares_hosts_entry_t *entry,
                                            struct ares_addrinfo *ai)
 {
   ares_status_t               status  = ARES_ENOTFOUND;
-  struct ares_addrinfo_cname *cnames  = NULL;
-  struct ares_addrinfo_node  *ainodes = NULL;
-  struct ares_addrinfo_node  *aitail  = NULL;
-  ares_llist_node_t          *node;
+  struct ares_addrinfo_cname * ARES_SINGLE cnames  = NULL;
+  struct ares_addrinfo_node * ARES_SINGLE  ainodes = NULL;
+  struct ares_addrinfo_node * ARES_SINGLE  aitail  = NULL;
+  ares_llist_node_t * ARES_SINGLE          node;
 
   switch (family) {
     case AF_INET:
@@ -1192,7 +1211,7 @@ ares_status_t ares_hosts_entry_to_addrinfo(const ares_hosts_entry_t *entry,
 
   if (name != NULL) {
     ares_free(ai->name);
-    ai->name = ares_strdup(name);
+    ai->name = ARES_SET_SINGLE(char *, ares_strdup(name));
     if (ai->name == NULL) {
       status = ARES_ENOMEM; /* LCOV_EXCL_LINE: OutOfMemory */
       goto done;            /* LCOV_EXCL_LINE: OutOfMemory */
@@ -1202,9 +1221,10 @@ ares_status_t ares_hosts_entry_to_addrinfo(const ares_hosts_entry_t *entry,
   for (node = ares_llist_node_first(entry->ips); node != NULL;
        node = ares_llist_node_next(node)) {
     struct ares_addr addr;
-    const void      *ptr     = NULL;
+    const void * ARES_SINGLE         ptr     = NULL;
     size_t           ptr_len = 0;
-    const char      *ipaddr  = ares_llist_node_val(node);
+    const char * ARES_NUL_TERMINATED ipaddr =
+      ARES_SET_NUL_TERMINATED(const char *, ares_llist_node_val(node));
 
     memset(&addr, 0, sizeof(addr));
     addr.family = family;

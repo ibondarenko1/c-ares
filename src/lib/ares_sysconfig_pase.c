@@ -99,7 +99,8 @@ const unsigned char ares_ebcdic_to_ascii_table[256] = {
  * string in out, which must be at least len+1 bytes.  Stops at the first
  * NUL; trailing EBCDIC blank (0x40) padding becomes ASCII spaces, which
  * ares_array_strsplit() then drops as empty tokens. */
-void ares_ebcdic_to_ascii_str(const char *ebcdic, size_t len, char *out)
+void ares_ebcdic_to_ascii_str(const char * ARES_COUNTED_BY(len) ebcdic,
+                              size_t len, char * ARES_COUNTED_BY(len + 1) out)
 {
   size_t i;
   /* ebcdic has len bytes, and out has room for len + 1 chars */
@@ -207,11 +208,11 @@ ares_status_t ares_sysconfig_pase_parse(const ares_channel_t *channel,
     if (info.dns_listening_port != 0 && info.dns_listening_port != 53) {
       snprintf(ip_str, sizeof(ip_str), "[%s]:%d", ip, info.dns_listening_port);
     } else {
-      ares_strcpy(ip_str, ip, sizeof(ip_str));
+      ares_strcpy(ip_str, ARES_STR_FROM_ARRAY(ip), sizeof(ip_str));
     }
 
-    status = ares_sconfig_append_fromstr(channel, &sysconfig->sconfig, ip_str,
-                                         ARES_TRUE);
+    status = ares_sconfig_append_fromstr(
+      channel, &sysconfig->sconfig, ARES_STR_FROM_ARRAY(ip_str), ARES_TRUE);
     if (status != ARES_SUCCESS) {
       goto done;
     }
@@ -226,7 +227,8 @@ ares_status_t ares_sysconfig_pase_parse(const ares_channel_t *channel,
     char search_ascii[sizeof(info.search_list) + 1]; /* +1 for NUL (B2) */
     ares_ebcdic_to_ascii_str(info.search_list, sizeof(info.search_list),
                              search_ascii);
-    status = ares_array_strsplit(search_ascii, ", ", &sysconfig->domains);
+    status = ares_array_strsplit(ARES_STR_FROM_ARRAY(search_ascii), ", ",
+                                 &sysconfig->domains);
     if (status != ARES_SUCCESS) {
       goto done;
     }
@@ -240,7 +242,8 @@ ares_status_t ares_sysconfig_pase_parse(const ares_channel_t *channel,
     char domain_ascii[sizeof(info.domain_name) + 1];
     ares_ebcdic_to_ascii_str(info.domain_name, sizeof(info.domain_name),
                              domain_ascii);
-    status = ares_array_strsplit(domain_ascii, " ", &sysconfig->domains);
+    status = ares_array_strsplit(ARES_STR_FROM_ARRAY(domain_ascii), " ",
+                                 &sysconfig->domains);
     if (status != ARES_SUCCESS) {
       goto done;
     }

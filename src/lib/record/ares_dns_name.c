@@ -47,7 +47,7 @@ typedef struct {
 /* Array member destructor: frees the member's data, not the member itself */
 static void ares_nameoffset_free(void *arg)
 {
-  ares_nameoffset_t *off = arg;
+  ares_nameoffset_t * ARES_SINGLE off = arg;
   if (off == NULL) {
     return; /* LCOV_EXCL_LINE: DefensiveCoding */
   }
@@ -189,8 +189,8 @@ ares_status_t ares_dns_name_to_wire(ares_buf_t           *wire,
                                     const char           *name)
 {
   ares_status_t status;
-  ares_buf_t   *namebuf = NULL;
-  ares_buf_t   *label   = NULL;
+  ares_buf_t * ARES_SINGLE namebuf = NULL;
+  ares_buf_t * ARES_SINGLE label   = NULL;
   unsigned char c;
   ares_bool_t   ends_in_hyphen = ARES_FALSE;
   ares_bool_t   ldh            = chars == ARES_DNS_NAME_CHARS_LDH;
@@ -204,8 +204,8 @@ ares_status_t ares_dns_name_to_wire(ares_buf_t           *wire,
     return ldh ? ARES_EBADNAME : ARES_SUCCESS;
   }
 
-  namebuf =
-    ares_buf_create_const((const unsigned char *)name, ares_strlen(name));
+  namebuf = ares_buf_create_const((const unsigned char *)ARES_STR_BOUNDS(name),
+                                  ares_strlen(name));
   label = ares_buf_create();
   if (namebuf == NULL || label == NULL) {
     status = ARES_ENOMEM; /* LCOV_EXCL_LINE: OutOfMemory */
@@ -332,7 +332,7 @@ static ares_status_t ares_nameoffset_find(const ares_array_t       *list,
     ares_status_t status;
 
     for (i = 0; i < ares_array_len(list); i++) {
-      const ares_nameoffset_t *val = ares_array_at_const(list, i);
+      const ares_nameoffset_t * ARES_SINGLE val = ares_array_at_const(list, i);
 
       if (ares_buf_peek_equal(wire, val->wire)) {
         *match = val;
@@ -353,10 +353,10 @@ ares_status_t ares_dns_name_write(ares_buf_t *buf, ares_dns_write_ctx_t *ctx,
                                   ares_bool_t validate_hostname,
                                   const char *name)
 {
-  const ares_nameoffset_t *off        = NULL;
+  const ares_nameoffset_t * ARES_SINGLE off        = NULL;
   size_t                   pos        = ares_buf_len(buf);
   size_t                   prefix_len = 0;
-  ares_buf_t              *wire       = NULL;
+  ares_buf_t * ARES_SINGLE              wire       = NULL;
   ares_status_t            status;
 
   if (buf == NULL || name == NULL) {
@@ -448,7 +448,7 @@ done:
 ares_status_t ares_dns_name_in_tld(const char *name, const char *tld,
                                    ares_bool_t allow_bare, ares_bool_t *match)
 {
-  ares_buf_t   *wire    = NULL;
+  ares_buf_t * ARES_SINGLE wire    = NULL;
   size_t        tld_len = ares_strlen(tld);
   size_t        nlabels = 0;
   unsigned char len;
@@ -487,7 +487,8 @@ ares_status_t ares_dns_name_in_tld(const char *name, const char *tld,
     nlabels++;
     if (ares_buf_len(wire) == (size_t)len) {
       if ((size_t)len == tld_len && (allow_bare || nlabels > 1) &&
-          ares_buf_begins_with_ci(wire, (const unsigned char *)tld, tld_len)) {
+          ares_buf_begins_with_ci(
+            wire, (const unsigned char *)ARES_STR_BOUNDS(tld), tld_len)) {
         *match = ARES_TRUE;
       }
       break;
@@ -508,7 +509,7 @@ done:
 ares_status_t ares_dns_name_validate_ldh_hostname(const char *name,
                                                   size_t     *num_labels)
 {
-  ares_buf_t   *wire   = NULL;
+  ares_buf_t * ARES_SINGLE wire   = NULL;
   size_t        labels = 0;
   unsigned char len;
   ares_status_t status;
@@ -549,11 +550,12 @@ done:
   return status;
 }
 
-ares_status_t ares_dns_name_restore_case(const char *name,
-                                         ares_buf_t *orig_wire, char **restored)
+ares_status_t ares_dns_name_restore_case(const char                 *name,
+                                         ares_buf_t                 *orig_wire,
+                                         char * ARES_NUL_TERMINATED *restored)
 {
-  ares_buf_t   *wire = NULL;
-  ares_buf_t   *out  = NULL;
+  ares_buf_t * ARES_SINGLE wire = NULL;
+  ares_buf_t * ARES_SINGLE out  = NULL;
   ares_status_t status;
 
   if (orig_wire == NULL || restored == NULL) {
@@ -718,14 +720,15 @@ fail:
   return status;
 }
 
-ares_status_t ares_dns_name_parse(ares_buf_t *buf, char **name,
-                                  ares_bool_t is_hostname,
-                                  ares_bool_t allow_compression)
+ares_status_t ares_dns_name_parse(ares_buf_t                 *buf,
+                                  char * ARES_NUL_TERMINATED *name,
+                                  ares_bool_t                 is_hostname,
+                                  ares_bool_t                 allow_compression)
 {
   size_t        save_offset = 0;
   unsigned char c;
   ares_status_t status;
-  ares_buf_t   *namebuf     = NULL;
+  ares_buf_t * ARES_SINGLE namebuf     = NULL;
   size_t        label_start = ares_buf_get_position(buf);
   size_t        name_len    = 0;
   size_t        indir       = 0;

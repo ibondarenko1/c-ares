@@ -50,19 +50,20 @@ void ares_htable_asvp_destroy(ares_htable_asvp_t *htable)
 
 static unsigned int hash_func(const void *key, unsigned int seed)
 {
-  const ares_socket_t *arg = key;
-  return ares_htable_hash_FNV1a((const unsigned char *)arg, sizeof(*arg), seed);
+  return ares_htable_hash_FNV1a(
+    ARES_SET_BOUNDS(const unsigned char *, key, sizeof(ares_socket_t)),
+    sizeof(ares_socket_t), seed);
 }
 
 static const void *bucket_key(const void *bucket)
 {
-  const ares_htable_asvp_bucket_t *arg = bucket;
+  const ares_htable_asvp_bucket_t * ARES_SINGLE arg = bucket;
   return &arg->key;
 }
 
 static void bucket_free(void *bucket)
 {
-  ares_htable_asvp_bucket_t *arg = bucket;
+  ares_htable_asvp_bucket_t * ARES_SINGLE arg = bucket;
 
   if (arg->parent->free_val) {
     arg->parent->free_val(arg->val);
@@ -73,8 +74,8 @@ static void bucket_free(void *bucket)
 
 static ares_bool_t key_eq(const void *key1, const void *key2)
 {
-  const ares_socket_t *k1 = key1;
-  const ares_socket_t *k2 = key2;
+  const ares_socket_t * ARES_SINGLE k1 = key1;
+  const ares_socket_t * ARES_SINGLE k2 = key2;
 
   if (*k1 == *k2) {
     return ARES_TRUE;
@@ -108,8 +109,8 @@ fail:
   return NULL;
 }
 
-ares_socket_t *ares_htable_asvp_keys(const ares_htable_asvp_t *htable,
-                                     size_t                   *num)
+ares_socket_t * ARES_COUNTED_BY(*num)
+ares_htable_asvp_keys(const ares_htable_asvp_t *htable, size_t *num)
 {
   const void   **buckets = NULL;
   size_t         cnt     = 0;
@@ -178,7 +179,7 @@ fail:
 ares_bool_t ares_htable_asvp_get(const ares_htable_asvp_t *htable,
                                  ares_socket_t key, void **val)
 {
-  ares_htable_asvp_bucket_t *bucket = NULL;
+  ares_htable_asvp_bucket_t * ARES_SINGLE bucket = NULL;
 
   if (val) {
     *val = NULL;
@@ -202,7 +203,7 @@ ares_bool_t ares_htable_asvp_get(const ares_htable_asvp_t *htable,
 void *ares_htable_asvp_get_direct(const ares_htable_asvp_t *htable,
                                   ares_socket_t             key)
 {
-  void *val = NULL;
+  void * ARES_SINGLE val = NULL;
   ares_htable_asvp_get(htable, key, &val);
   return val;
 }

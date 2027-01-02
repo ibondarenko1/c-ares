@@ -143,7 +143,7 @@ static ares_status_t ares_dns_write_questions(const ares_dns_record_t *dnsrec,
 
   for (i = 0; i < ares_dns_record_query_cnt(dnsrec); i++) {
     ares_status_t       status;
-    const char         *name = NULL;
+    const char * ARES_NUL_TERMINATED name = NULL;
     ares_dns_rec_type_t qtype;
     ares_dns_class_t    qclass;
 
@@ -180,7 +180,7 @@ static ares_status_t ares_dns_write_rr_name(ares_buf_t           *buf,
                                             ares_bool_t       validate_hostname,
                                             ares_dns_rr_key_t key)
 {
-  const char *name;
+  const char * ARES_NUL_TERMINATED name;
 
   name = ares_dns_rr_get_str(rr, key);
   if (name == NULL) {
@@ -194,7 +194,7 @@ static ares_status_t ares_dns_write_rr_str(ares_buf_t          *buf,
                                            const ares_dns_rr_t *rr,
                                            ares_dns_rr_key_t    key)
 {
-  const char   *str;
+  const char * ARES_NUL_TERMINATED str;
   size_t        len;
   ares_status_t status;
 
@@ -219,14 +219,15 @@ static ares_status_t ares_dns_write_rr_str(ares_buf_t          *buf,
   }
 
   /* Write string */
-  return ares_buf_append(buf, (const unsigned char *)str, len);
+  return ares_buf_append(buf, (const unsigned char *)ARES_STR_BOUNDS(str), len);
 }
 
-static ares_status_t ares_dns_write_binstr(ares_buf_t          *buf,
-                                           const unsigned char *bin,
-                                           size_t               bin_len)
+static ares_status_t
+  ares_dns_write_binstr(ares_buf_t                                    *buf,
+                        const unsigned char * ARES_COUNTED_BY(bin_len) bin,
+                        size_t                                         bin_len)
 {
-  ares_buf_t   *src;
+  ares_buf_t * ARES_SINGLE src;
   ares_status_t status;
 
   /* Single-chunk fast path avoids allocating a const wrapper buffer */
@@ -290,7 +291,8 @@ static ares_status_t ares_dns_write_rr_abin(ares_buf_t          *buf,
 
     bin = ares_dns_rr_get_abin(rr, key, i, &bin_len);
 
-    status = ares_dns_write_binstr(buf, bin, bin_len);
+    status = ares_dns_write_binstr(
+      buf, ARES_SET_BOUNDS(const unsigned char *, bin, bin_len), bin_len);
     if (status != ARES_SUCCESS) {
       break;
     }
@@ -513,7 +515,7 @@ static ares_status_t ares_dns_write_rr_sig(ares_buf_t           *buf,
   }
 
   /* SIGNATURE -- binary, rest of buffer, required to be non-zero length */
-  data = ares_dns_rr_get_bin(rr, ARES_RR_SIG_SIGNATURE, &len);
+  data = ares_dns_rr_get_bin_sized(rr, ARES_RR_SIG_SIGNATURE, &len);
   if (data == NULL || len == 0) {
     return ARES_EFORMERR;
   }
@@ -671,7 +673,7 @@ static ares_status_t ares_dns_write_rr_opt(ares_buf_t           *buf,
   for (i = 0; i < ares_dns_rr_get_opt_cnt(rr, ARES_RR_OPT_OPTIONS); i++) {
     unsigned short       opt;
     size_t               val_len;
-    const unsigned char *val;
+    const unsigned char * ARES_SINGLE val;
 
     opt = ares_dns_rr_get_opt(rr, ARES_RR_OPT_OPTIONS, i, &val, &val_len);
 
@@ -689,7 +691,8 @@ static ares_status_t ares_dns_write_rr_opt(ares_buf_t           *buf,
 
     /* Value */
     if (val && val_len) {
-      status = ares_buf_append(buf, val, val_len);
+      status = ares_buf_append(
+        buf, ARES_SET_BOUNDS(const unsigned char *, val, val_len), val_len);
       if (status != ARES_SUCCESS) {
         return status; /* LCOV_EXCL_LINE: OutOfMemory */
       }
@@ -726,7 +729,7 @@ static ares_status_t ares_dns_write_rr_ds(ares_buf_t           *buf,
     return status;
   }
 
-  data = ares_dns_rr_get_bin(rr, ARES_RR_DS_DIGEST, &len);
+  data = ares_dns_rr_get_bin_sized(rr, ARES_RR_DS_DIGEST, &len);
   if (data == NULL || len == 0) {
     return ARES_EFORMERR;
   }
@@ -754,7 +757,7 @@ static ares_status_t ares_dns_write_rr_sshfp(ares_buf_t           *buf,
     return status;
   }
 
-  data = ares_dns_rr_get_bin(rr, ARES_RR_SSHFP_FINGERPRINT, &len);
+  data = ares_dns_rr_get_bin_sized(rr, ARES_RR_SSHFP_FINGERPRINT, &len);
   if (data == NULL || len == 0) {
     return ARES_EFORMERR;
   }
@@ -815,7 +818,7 @@ static ares_status_t ares_dns_write_rr_rrsig(ares_buf_t           *buf,
     return status;
   }
 
-  data = ares_dns_rr_get_bin(rr, ARES_RR_RRSIG_SIGNATURE, &len);
+  data = ares_dns_rr_get_bin_sized(rr, ARES_RR_RRSIG_SIGNATURE, &len);
   if (data == NULL || len == 0) {
     return ARES_EFORMERR;
   }
@@ -841,7 +844,7 @@ static ares_status_t ares_dns_write_rr_nsec(ares_buf_t           *buf,
     return status;
   }
 
-  data = ares_dns_rr_get_bin(rr, ARES_RR_NSEC_TYPE_BIT_MAPS, &len);
+  data = ares_dns_rr_get_bin_sized(rr, ARES_RR_NSEC_TYPE_BIT_MAPS, &len);
   if (data == NULL || len == 0) {
     return ARES_EFORMERR;
   }
@@ -874,7 +877,7 @@ static ares_status_t ares_dns_write_rr_dnskey(ares_buf_t           *buf,
     return status;
   }
 
-  data = ares_dns_rr_get_bin(rr, ARES_RR_DNSKEY_PUBLIC_KEY, &len);
+  data = ares_dns_rr_get_bin_sized(rr, ARES_RR_DNSKEY_PUBLIC_KEY, &len);
   if (data == NULL || len == 0) {
     return ARES_EFORMERR;
   }
@@ -909,7 +912,7 @@ static ares_status_t ares_dns_write_rr_nsec3(ares_buf_t           *buf,
   }
 
   /* Salt Length + Salt */
-  data = ares_dns_rr_get_bin(rr, ARES_RR_NSEC3_SALT, &len);
+  data = ares_dns_rr_get_bin_sized(rr, ARES_RR_NSEC3_SALT, &len);
   if (len > 255) {
     return ARES_EFORMERR;
   }
@@ -926,7 +929,7 @@ static ares_status_t ares_dns_write_rr_nsec3(ares_buf_t           *buf,
   }
 
   /* Hash Length + Next Hashed Owner Name */
-  data = ares_dns_rr_get_bin(rr, ARES_RR_NSEC3_NEXT_HASHED_OWNER, &len);
+  data = ares_dns_rr_get_bin_sized(rr, ARES_RR_NSEC3_NEXT_HASHED_OWNER, &len);
   if (data == NULL || len == 0 || len > 255) {
     return ARES_EFORMERR;
   }
@@ -941,7 +944,7 @@ static ares_status_t ares_dns_write_rr_nsec3(ares_buf_t           *buf,
   }
 
   /* Type Bit Maps */
-  data = ares_dns_rr_get_bin(rr, ARES_RR_NSEC3_TYPE_BIT_MAPS, &len);
+  data = ares_dns_rr_get_bin_sized(rr, ARES_RR_NSEC3_TYPE_BIT_MAPS, &len);
   if (data != NULL && len > 0) {
     status = ares_buf_append(buf, data, len);
     if (status != ARES_SUCCESS) {
@@ -979,7 +982,7 @@ static ares_status_t ares_dns_write_rr_nsec3param(ares_buf_t           *buf,
   }
 
   /* Salt Length + Salt */
-  data = ares_dns_rr_get_bin(rr, ARES_RR_NSEC3PARAM_SALT, &len);
+  data = ares_dns_rr_get_bin_sized(rr, ARES_RR_NSEC3PARAM_SALT, &len);
   if (len > 255) {
     return ARES_EFORMERR;
   }
@@ -1027,7 +1030,7 @@ static ares_status_t ares_dns_write_rr_tlsa(ares_buf_t           *buf,
   }
 
   /* DATA -- binary, rest of buffer, required to be non-zero length */
-  data = ares_dns_rr_get_bin(rr, ARES_RR_TLSA_DATA, &len);
+  data = ares_dns_rr_get_bin_sized(rr, ARES_RR_TLSA_DATA, &len);
   if (data == NULL || len == 0) {
     return ARES_EFORMERR;
   }
@@ -1059,7 +1062,7 @@ static ares_status_t ares_dns_write_rr_svcb(ares_buf_t           *buf,
   for (i = 0; i < ares_dns_rr_get_opt_cnt(rr, ARES_RR_SVCB_PARAMS); i++) {
     unsigned short       opt;
     size_t               val_len;
-    const unsigned char *val;
+    const unsigned char * ARES_SINGLE val;
 
     opt = ares_dns_rr_get_opt(rr, ARES_RR_SVCB_PARAMS, i, &val, &val_len);
 
@@ -1077,7 +1080,8 @@ static ares_status_t ares_dns_write_rr_svcb(ares_buf_t           *buf,
 
     /* Value */
     if (val && val_len) {
-      status = ares_buf_append(buf, val, val_len);
+      status = ares_buf_append(
+        buf, ARES_SET_BOUNDS(const unsigned char *, val, val_len), val_len);
       if (status != ARES_SUCCESS) {
         return status; /* LCOV_EXCL_LINE: OutOfMemory */
       }
@@ -1110,7 +1114,7 @@ static ares_status_t ares_dns_write_rr_https(ares_buf_t           *buf,
   for (i = 0; i < ares_dns_rr_get_opt_cnt(rr, ARES_RR_HTTPS_PARAMS); i++) {
     unsigned short       opt;
     size_t               val_len;
-    const unsigned char *val;
+    const unsigned char * ARES_SINGLE val;
 
     opt = ares_dns_rr_get_opt(rr, ARES_RR_HTTPS_PARAMS, i, &val, &val_len);
 
@@ -1128,7 +1132,8 @@ static ares_status_t ares_dns_write_rr_https(ares_buf_t           *buf,
 
     /* Value */
     if (val && val_len) {
-      status = ares_buf_append(buf, val, val_len);
+      status = ares_buf_append(
+        buf, ARES_SET_BOUNDS(const unsigned char *, val, val_len), val_len);
       if (status != ARES_SUCCESS) {
         return status; /* LCOV_EXCL_LINE: OutOfMemory */
       }
@@ -1142,7 +1147,7 @@ static ares_status_t ares_dns_write_rr_uri(ares_buf_t           *buf,
                                            ares_dns_write_ctx_t *ctx)
 {
   ares_status_t status;
-  const char   *target;
+  const char * ARES_NUL_TERMINATED target;
 
   (void)ctx;
 
@@ -1165,7 +1170,7 @@ static ares_status_t ares_dns_write_rr_uri(ares_buf_t           *buf,
     return ARES_EFORMERR;
   }
 
-  return ares_buf_append(buf, (const unsigned char *)target,
+  return ares_buf_append(buf, (const unsigned char *)ARES_STR_BOUNDS(target),
                          ares_strlen(target));
 }
 
@@ -1198,7 +1203,7 @@ static ares_status_t ares_dns_write_rr_caa(ares_buf_t           *buf,
 
   /* Value - binary (remaining buffer).  RFC 8659 section 4.1 defines its
    * length as whatever is left of the RDATA, which may be 0 octets. */
-  data = ares_dns_rr_get_bin(rr, ARES_RR_CAA_VALUE, &data_len);
+  data = ares_dns_rr_get_bin_sized(rr, ARES_RR_CAA_VALUE, &data_len);
   if (data == NULL) {
     return ARES_EFORMERR;
   }
@@ -1219,7 +1224,7 @@ static ares_status_t ares_dns_write_rr_raw_rr(ares_buf_t           *buf,
    * such an RDATA as a NULL buffer with a length of 0 rather than allocating
    * a placeholder, so that is an empty RDATA, not a missing one.  Only a NULL
    * buffer with a length that is not 0 is invalid. */
-  data = ares_dns_rr_get_bin(rr, ARES_RR_RAW_RR_DATA, &data_len);
+  data = ares_dns_rr_get_bin_sized(rr, ARES_RR_RAW_RR_DATA, &data_len);
   if (data == NULL && data_len != 0) {
     return ARES_EFORMERR;
   }
@@ -1556,7 +1561,7 @@ ares_status_t ares_dns_write_buf_tcp_padded(const ares_dns_record_t *dnsrec,
 ares_status_t ares_dns_write(const ares_dns_record_t *dnsrec,
                              unsigned char **buf, size_t *buf_len)
 {
-  ares_buf_t   *b = NULL;
+  ares_buf_t * ARES_SINGLE b = NULL;
   ares_status_t status;
 
   if (buf == NULL || buf_len == NULL) {

@@ -27,15 +27,15 @@
 #include "ares_dns_private.h"
 
 typedef struct {
-  unsigned char *data;
-  size_t         len;
+  unsigned char * ARES_COUNTED_BY(len) data;
+  size_t                               len;
 } multistring_data_t;
 
 struct ares_dns_multistring {
   /*! combined/concatenated string, rebuilt by every function that modifies
    *  the strings and never by readers, as ares_dns_multistring_combined() may
    *  be called concurrently via const accessors (Issue #1440) */
-  unsigned char *cache_str;
+  unsigned char * ARES_COUNTED_BY(cache_str_len) cache_str;
   /*! length of combined/concatenated string */
   size_t         cache_str_len;
   /*! Data making up strings */
@@ -44,7 +44,7 @@ struct ares_dns_multistring {
 
 static void ares_dns_multistring_free_cb(void *arg)
 {
-  multistring_data_t *data = arg;
+  multistring_data_t * ARES_SINGLE data = arg;
   if (data == NULL) {
     return;
   }
@@ -75,7 +75,7 @@ static ares_status_t ares_dns_multistring_combine(ares_dns_multistring_t *strs,
                                                   size_t start_idx,
                                                   size_t skip_idx)
 {
-  ares_buf_t    *buf = ares_buf_create();
+  ares_buf_t * ARES_SINGLE buf = ares_buf_create();
   unsigned char *str;
   size_t         len;
   size_t         i;
@@ -85,7 +85,8 @@ static ares_status_t ares_dns_multistring_combine(ares_dns_multistring_t *strs,
   }
 
   for (i = start_idx; i < ares_array_len(strs->strs); i++) {
-    const multistring_data_t *data = ares_array_at_const(strs->strs, i);
+    const multistring_data_t * ARES_SINGLE data =
+      ares_array_at_const(strs->strs, i);
     if (i == skip_idx) {
       continue;
     }
@@ -96,7 +97,7 @@ static ares_status_t ares_dns_multistring_combine(ares_dns_multistring_t *strs,
     }
   }
 
-  str = (unsigned char *)ares_buf_finish_str(buf, &len);
+  str = ares_buf_finish_bin(buf, &len);
   if (str == NULL) {
     ares_buf_destroy(buf);
     return ARES_ENOMEM;
@@ -150,10 +151,12 @@ ares_status_t ares_dns_multistring_del(ares_dns_multistring_t *strs, size_t idx)
 }
 
 /* Add a string without updating the combined string */
-static ares_status_t ares_dns_multistring_append(ares_dns_multistring_t *strs,
-                                                 unsigned char *str, size_t len)
+static ares_status_t
+  ares_dns_multistring_append(ares_dns_multistring_t              *strs,
+                              unsigned char * ARES_COUNTED_BY(len) str,
+                              size_t                               len)
 {
-  multistring_data_t *data;
+  multistring_data_t * ARES_SINGLE data;
   ares_status_t       status;
 
   if (strs == NULL) {
@@ -176,6 +179,7 @@ static ares_status_t ares_dns_multistring_append(ares_dns_multistring_t *strs,
    * case */
   if (str == NULL) {
     str = ares_malloc_zero(1);
+    len = 0;
     if (str == NULL) {
       ares_array_remove_last(strs->strs);
       return ARES_ENOMEM;
@@ -188,8 +192,10 @@ static ares_status_t ares_dns_multistring_append(ares_dns_multistring_t *strs,
   return ARES_SUCCESS;
 }
 
-ares_status_t ares_dns_multistring_add_own(ares_dns_multistring_t *strs,
-                                           unsigned char *str, size_t len)
+ares_status_t
+  ares_dns_multistring_add_own(ares_dns_multistring_t              *strs,
+                               unsigned char * ARES_COUNTED_BY(len) str,
+                               size_t                               len)
 {
   ares_status_t status = ares_dns_multistring_append(strs, str, len);
   if (status != ARES_SUCCESS) {
@@ -199,20 +205,23 @@ ares_status_t ares_dns_multistring_add_own(ares_dns_multistring_t *strs,
   status = ares_dns_multistring_combine(strs, 0, SIZE_MAX);
   if (status != ARES_SUCCESS) {
     /* The caller still owns str on failure */
-    multistring_data_t *data = ares_array_last(strs->strs);
+    multistring_data_t * ARES_SINGLE data = ares_array_last(strs->strs);
     if (data != NULL && str != NULL) {
       data->data = NULL;
+      data->len  = 0;
     }
     ares_array_remove_last(strs->strs);
   }
   return status;
 }
 
-ares_status_t ares_dns_multistring_replace_own(ares_dns_multistring_t *strs,
-                                               unsigned char *str, size_t len)
+ares_status_t
+  ares_dns_multistring_replace_own(ares_dns_multistring_t              *strs,
+                                   unsigned char * ARES_COUNTED_BY(len) str,
+                                   size_t                               len)
 {
   ares_status_t       status;
-  multistring_data_t *data;
+  multistring_data_t * ARES_SINGLE data;
   size_t              idx;
 
   status = ares_dns_multistring_append(strs, str, len);
@@ -227,6 +236,7 @@ ares_status_t ares_dns_multistring_replace_own(ares_dns_multistring_t *strs,
     data = ares_array_last(strs->strs);
     if (data != NULL && str != NULL) {
       data->data = NULL;
+      data->len  = 0;
     }
     ares_array_remove_last(strs->strs);
     return status;
@@ -247,11 +257,11 @@ size_t ares_dns_multistring_cnt(const ares_dns_multistring_t *strs)
   return ares_array_len(strs->strs);
 }
 
-const unsigned char *
-  ares_dns_multistring_get(const ares_dns_multistring_t *strs, size_t idx,
-                           size_t *len)
+const unsigned char * ARES_COUNTED_BY(*len)
+ares_dns_multistring_get(const ares_dns_multistring_t *strs, size_t idx,
+                         size_t *len)
 {
-  const multistring_data_t *data;
+  const multistring_data_t * ARES_SINGLE data;
 
   if (strs == NULL || len == NULL) {
     return NULL;
@@ -266,8 +276,8 @@ const unsigned char *
   return data->data;
 }
 
-const unsigned char *
-  ares_dns_multistring_combined(const ares_dns_multistring_t *strs, size_t *len)
+const unsigned char * ARES_COUNTED_BY(*len)
+ares_dns_multistring_combined(const ares_dns_multistring_t *strs, size_t *len)
 {
   if (strs == NULL || len == NULL) {
     return NULL;
@@ -320,14 +330,15 @@ ares_status_t ares_dns_multistring_parse_buf(ares_buf_t *buf,
     }
 
     if (strs != NULL) {
-      unsigned char *data = NULL;
+      unsigned char * ARES_SINGLE data = NULL;
       if (len) {
         status = ares_buf_fetch_bytes_dup(buf, len, ARES_TRUE, &data);
         if (status != ARES_SUCCESS) {
           break;
         }
       }
-      status = ares_dns_multistring_append(*strs, data, len);
+      status = ares_dns_multistring_append(
+        *strs, ARES_SET_BOUNDS(unsigned char *, data, len), len);
       if (status != ARES_SUCCESS) {
         ares_free(data);
         break;

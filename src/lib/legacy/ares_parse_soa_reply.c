@@ -32,8 +32,8 @@ int ares_parse_soa_reply(const unsigned char *abuf, int alen_int,
 {
   ares_status_t          status;
   size_t                 alen;
-  struct ares_soa_reply *soa    = NULL;
-  ares_dns_record_t     *dnsrec = NULL;
+  struct ares_soa_reply * ARES_SINGLE soa    = NULL;
+  ares_dns_record_t * ARES_SINGLE     dnsrec = NULL;
   size_t                 i;
 
   *soa_out = NULL;
@@ -89,12 +89,14 @@ int ares_parse_soa_reply(const unsigned char *abuf, int alen_int,
     soa->retry   = ares_dns_rr_get_u32(rr, ARES_RR_SOA_RETRY);
     soa->expire  = ares_dns_rr_get_u32(rr, ARES_RR_SOA_EXPIRE);
     soa->minttl  = ares_dns_rr_get_u32(rr, ARES_RR_SOA_MINIMUM);
-    soa->nsname  = ares_strdup(ares_dns_rr_get_str(rr, ARES_RR_SOA_MNAME));
+    soa->nsname  = ARES_SET_SINGLE(
+      char *, ares_strdup(ares_dns_rr_get_str(rr, ARES_RR_SOA_MNAME)));
     if (soa->nsname == NULL) {
       status = ARES_ENOMEM; /* LCOV_EXCL_LINE: OutOfMemory */
       goto done;            /* LCOV_EXCL_LINE: OutOfMemory */
     }
-    soa->hostmaster = ares_strdup(ares_dns_rr_get_str(rr, ARES_RR_SOA_RNAME));
+    soa->hostmaster = ARES_SET_SINGLE(
+      char *, ares_strdup(ares_dns_rr_get_str(rr, ARES_RR_SOA_RNAME)));
     if (soa->hostmaster == NULL) {
       status = ARES_ENOMEM; /* LCOV_EXCL_LINE: OutOfMemory */
       goto done;            /* LCOV_EXCL_LINE: OutOfMemory */

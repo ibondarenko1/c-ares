@@ -29,7 +29,7 @@
 #ifdef CARES_THREADS
 static void ares_event_destroy_cb(void *arg)
 {
-  ares_event_t *event = arg;
+  ares_event_t * ARES_SINGLE event = arg;
   if (event == NULL) {
     return; /* LCOV_EXCL_LINE: DefensiveCoding */
   }
@@ -78,11 +78,11 @@ static void ares_event_thread_wake(const ares_event_thread_t *e)
 static ares_event_t *ares_event_update_find(ares_event_thread_t *e,
                                             ares_socket_t fd, const void *data)
 {
-  ares_llist_node_t *node;
+  ares_llist_node_t * ARES_SINGLE node;
 
   for (node = ares_llist_node_first(e->ev_updates); node != NULL;
        node = ares_llist_node_next(node)) {
-    ares_event_t *ev = ares_llist_node_val(node);
+    ares_event_t * ARES_SINGLE ev = ares_llist_node_val(node);
 
     if (fd != ARES_SOCKET_BAD && fd == ev->fd && ev->flags != 0) {
       return ev;
@@ -195,13 +195,13 @@ done:
 static ares_bool_t ares_event_removal_pending(ares_event_thread_t *e,
                                               ares_socket_t        fd)
 {
-  ares_llist_node_t *node;
+  ares_llist_node_t * ARES_SINGLE node;
   ares_bool_t        found = ARES_FALSE;
 
   ares_thread_mutex_lock(e->mutex);
   for (node = ares_llist_node_first(e->ev_updates); node != NULL;
        node = ares_llist_node_next(node)) {
-    const ares_event_t *ev = ares_llist_node_val(node);
+    const ares_event_t * ARES_SINGLE ev = ares_llist_node_val(node);
     if (ev->fd == fd && ev->flags == ARES_EVENT_FLAG_NONE) {
       found = ARES_TRUE;
       break;
@@ -244,7 +244,7 @@ done:
 static void ares_event_thread_sockstate_cb(void *data, ares_socket_t socket_fd,
                                            int readable, int writable)
 {
-  ares_event_thread_t *e     = data;
+  ares_event_thread_t * ARES_SINGLE e     = data;
   ares_event_flags_t   flags = ARES_EVENT_FLAG_NONE;
 
   if (readable) {
@@ -263,7 +263,7 @@ static void ares_event_thread_sockstate_cb(void *data, ares_socket_t socket_fd,
 
 static void notifywrite_cb(void *data)
 {
-  ares_event_thread_t *e = data;
+  ares_event_thread_t * ARES_SINGLE e = data;
 
   ares_thread_mutex_lock(e->mutex);
   e->process_pending_write = ARES_TRUE;
@@ -274,19 +274,19 @@ static void notifywrite_cb(void *data)
 
 static void notifyenqueue_cb(void *data)
 {
-  ares_event_thread_t *e = data;
+  ares_event_thread_t * ARES_SINGLE e = data;
   ares_event_thread_wake(e);
 }
 
 static void ares_event_process_updates(ares_event_thread_t *e)
 {
-  ares_llist_node_t *node;
+  ares_llist_node_t * ARES_SINGLE node;
 
   /* Iterate across all updates and apply to internal list, removing from update
    * list */
   while ((node = ares_llist_node_first(e->ev_updates)) != NULL) {
-    ares_event_t *newev = ares_llist_node_claim(node);
-    ares_event_t *oldev;
+    ares_event_t * ARES_SINGLE newev = ares_llist_node_claim(node);
+    ares_event_t * ARES_SINGLE oldev;
 
     if (newev->fd == ARES_SOCKET_BAD) {
       oldev = ares_htable_vpvp_get_direct(e->ev_cust_handles, newev->data);
@@ -347,7 +347,7 @@ static void ares_event_thread_cleanup(ares_event_thread_t *e)
 {
   /* Manually free any updates that weren't processed */
   if (e->ev_updates != NULL) {
-    ares_llist_node_t *node;
+    ares_llist_node_t * ARES_SINGLE node;
 
     while ((node = ares_llist_node_first(e->ev_updates)) != NULL) {
       ares_event_destroy_cb(ares_llist_node_claim(node));
@@ -374,7 +374,7 @@ static void ares_event_thread_cleanup(ares_event_thread_t *e)
 
 static void *ares_event_thread(void *arg)
 {
-  ares_event_thread_t *e = arg;
+  ares_event_thread_t * ARES_SINGLE e = arg;
   ares_thread_mutex_lock(e->mutex);
 
   while (e->isup) {
@@ -444,7 +444,7 @@ static void ares_event_thread_destroy_int(ares_event_thread_t *e)
 
   /* Wait for thread to shutdown */
   if (e->thread) {
-    void *rv = NULL;
+    void * ARES_SINGLE rv = NULL;
     ares_thread_join(e->thread, &rv);
     e->thread = NULL;
   }
@@ -461,7 +461,7 @@ static void ares_event_thread_destroy_int(ares_event_thread_t *e)
 
 void ares_event_thread_destroy(ares_channel_t *channel)
 {
-  ares_event_thread_t *e = channel->sock_state_cb_data;
+  ares_event_thread_t * ARES_SINGLE e = channel->sock_state_cb_data;
 
   if (e == NULL) {
     return; /* LCOV_EXCL_LINE: DefensiveCoding */

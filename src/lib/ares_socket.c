@@ -156,7 +156,8 @@ ares_bool_t ares_sockaddr_addr_port_eq(const struct sockaddr  *sa,
 }
 
 ares_conn_err_t ares_socket_write(ares_channel_t *channel, ares_socket_t fd,
-                                  const void *data, size_t len, size_t *written,
+                                  const void * ARES_SIZED_BY(len) data,
+                                  size_t len, size_t *written,
                                   const struct sockaddr *sa,
                                   ares_socklen_t         salen)
 {
@@ -179,7 +180,8 @@ ares_conn_err_t ares_socket_write(ares_channel_t *channel, ares_socket_t fd,
 }
 
 ares_conn_err_t ares_socket_recv(ares_channel_t *channel, ares_socket_t s,
-                                 ares_bool_t is_tcp, void *data,
+                                 ares_bool_t                    is_tcp,
+                                 void * ARES_SIZED_BY(data_len) data,
                                  size_t data_len, size_t *read_bytes)
 {
   ares_ssize_t rv;
@@ -207,12 +209,11 @@ ares_conn_err_t ares_socket_recv(ares_channel_t *channel, ares_socket_t s,
   return ares_socket_deref_error(SOCKERRNO);
 }
 
-ares_conn_err_t ares_socket_recvfrom(ares_channel_t *channel, ares_socket_t s,
-                                     ares_bool_t is_tcp, void *data,
-                                     size_t data_len, int flags,
-                                     struct sockaddr *from,
-                                     ares_socklen_t  *from_len,
-                                     size_t          *read_bytes)
+ares_conn_err_t
+  ares_socket_recvfrom(ares_channel_t *channel, ares_socket_t s,
+                       ares_bool_t is_tcp, void * ARES_SIZED_BY(data_len) data,
+                       size_t data_len, int flags, struct sockaddr *from,
+                       ares_socklen_t *from_len, size_t *read_bytes)
 {
   ares_ssize_t rv;
 
@@ -288,12 +289,12 @@ ares_status_t ares_socket_configure(ares_channel_t *channel, int family,
   }
 
   /* Bind to network interface if configured */
-  if (ares_strlen(channel->local_dev_name)) {
+  if (ares_strlen(ARES_STR_FROM_ARRAY(channel->local_dev_name))) {
     /* Prior versions silently ignored failure, so we need to maintain that
      * compatibility */
     (void)channel->sock_funcs.asetsockopt(
       fd, ARES_SOCKET_OPT_BIND_DEVICE, channel->local_dev_name,
-      (ares_socklen_t)ares_strlen(channel->local_dev_name),
+      (ares_socklen_t)ares_strlen(ARES_STR_FROM_ARRAY(channel->local_dev_name)),
       channel->sock_func_cb_data);
   }
 
@@ -353,7 +354,9 @@ ares_bool_t ares_sockaddr_to_ares_addr(struct ares_addr      *ares_addr,
     /* NOTE: memcpy sockaddr_in6 due to alignment issues found by UBSAN due to
      *       dnsinfo packing on MacOS */
     struct sockaddr_in6 sockaddr_in6;
-    memcpy(&sockaddr_in6, sockaddr, sizeof(sockaddr_in6));
+    memcpy(&sockaddr_in6,
+           ARES_SET_BOUNDS(const void *, sockaddr, sizeof(sockaddr_in6)),
+           sizeof(sockaddr_in6));
 
     ares_addr->family = AF_INET6;
     memcpy(&ares_addr->addr.addr6, &(sockaddr_in6.sin6_addr),

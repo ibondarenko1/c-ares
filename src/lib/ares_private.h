@@ -40,6 +40,7 @@
 #  include <netinet/in.h>
 #endif
 
+#include "ares_bounds_safety.h"
 #include "ares_mem.h"
 #include "ares_ipv6.h"
 #include "util/ares_math.h"
@@ -158,10 +159,10 @@ struct ares_query {
   ares_channel_t      *channel;
   /*! Query cache key, derived from the caller's request before the send path
    *  can mutate query->query.  NULL when the cache is disabled. */
-  char                *qcache_key;
+  char * ARES_NUL_TERMINATED qcache_key;
   /*! Query name as requested by the caller, if its case was randomized for DNS
    *  0x20, otherwise NULL. */
-  char                *orig_name;
+  char * ARES_NUL_TERMINATED orig_name;
 
   /*
    * Node object for each list entry the query belongs to in order to
@@ -216,9 +217,9 @@ struct ares_channeldata {
   ares_array_t        *domains;                    /* owns char * members */
   ares_bool_t          domains_from_sysconfig;     /* set by system config */
   ares_bool_t          no_dns0x20; /* system config turns DNS 0x20 off */
-  struct apattern     *sortlist;
+  struct apattern * ARES_COUNTED_BY(nsort) sortlist;
   size_t               nsort;
-  char                *lookups;
+  char * ARES_NUL_TERMINATED               lookups;
   size_t               ednspsz;
   unsigned int         qcache_max_ttl;
   ares_evsys_t         evsys;
@@ -325,10 +326,10 @@ struct ares_channeldata {
   void                               *query_enqueue_cb_data;
 
   /* Path for resolv.conf file, configurable via ares_options */
-  char                               *resolvconf_path;
+  char * ARES_NUL_TERMINATED               resolvconf_path;
 
   /* Path for hosts file, configurable via ares_options */
-  char                               *hosts_path;
+  char * ARES_NUL_TERMINATED               hosts_path;
 
   /* Maximum UDP queries per connection allowed */
   size_t                              udp_max_queries;
@@ -480,13 +481,15 @@ void ares_free_query(ares_query_t *query);
 ares_bool_t ares_query_uses_dns0x20(const ares_query_t *query);
 
 unsigned short ares_generate_new_id(ares_rand_state *state);
-ares_status_t ares_expand_name_validated(const unsigned char *encoded,
-                                         const unsigned char *abuf, size_t alen,
-                                         char **s, size_t *enclen,
-                                         ares_bool_t is_hostname);
-ares_status_t ares_expand_string_ex(const unsigned char *encoded,
-                                    const unsigned char *abuf, size_t alen,
-                                    unsigned char **s, size_t *enclen);
+ares_status_t
+  ares_expand_name_validated(const unsigned char *encoded,
+                             const unsigned char * ARES_COUNTED_BY(alen) abuf,
+                             size_t alen, char **s, size_t *enclen,
+                             ares_bool_t is_hostname);
+ares_status_t
+  ares_expand_string_ex(const unsigned char                        *encoded,
+                        const unsigned char * ARES_COUNTED_BY(alen) abuf,
+                        size_t alen, unsigned char **s, size_t *enclen);
 ares_status_t ares_init_servers_state(ares_channel_t *channel);
 ares_status_t ares_init_by_options(ares_channel_t            *channel,
                                    const struct ares_options *options,
@@ -505,11 +508,11 @@ void ares_set_socket_functions_def(ares_channel_t *channel);
 
 typedef struct {
   ares_llist_t    *sconfig;
-  struct apattern *sortlist;
+  struct apattern * ARES_COUNTED_BY(nsortlist) sortlist;
   size_t           nsortlist;
   ares_array_t    *domains;     /* owns char * members */
   ares_bool_t      domains_set; /* search directive seen, even if empty */
-  char            *lookups;
+  char * ARES_NUL_TERMINATED lookups;
   size_t           ndots;
   size_t           tries;
   ares_bool_t      rotate;
@@ -560,7 +563,8 @@ ares_status_t ares_init_sysconfig_pase(const ares_channel_t *channel,
 #endif
 
 /*! Function with the signature of confstr(). */
-typedef size_t (*ares_confstr_func_t)(int name, char *buf, size_t len);
+typedef size_t (*ares_confstr_func_t)(int name, char * ARES_COUNTED_BY(len) buf,
+                                      size_t len);
 
 /*! Append a string of the system configuration, read with confstr(), to a
  *  buffer.  The buffer grows if the string doesn't fit, so it is never cut off.
@@ -580,7 +584,8 @@ ares_status_t ares_sysconfig_append_confstr(ares_buf_t *buf, int name,
  * Compiled on all platforms so the conversion logic is unit-testable off
  * IBM i. */
 extern const unsigned char ares_ebcdic_to_ascii_table[256];
-void ares_ebcdic_to_ascii_str(const char *ebcdic, size_t len, char *out);
+void ares_ebcdic_to_ascii_str(const char * ARES_COUNTED_BY(len) ebcdic,
+                              size_t len, char * ARES_COUNTED_BY(len + 1) out);
 
 /*! Read the servers and options out of the response of the IBM i QtocRtvTCPA
  *  API, format TCPA1400.  Compiled on all platforms so it is unit-testable off
@@ -601,14 +606,16 @@ ares_status_t ares_init_sysconfig_windows(const ares_channel_t *channel,
                                           ares_sysconfig_t     *sysconfig);
 #endif
 
-ares_status_t ares_parse_sortlist(struct apattern **sortlist, size_t *nsort,
-                                  const char *str);
+ares_status_t ares_parse_sortlist(struct apattern * ARES_COUNTED_BY(*nsort) *
+                                    sortlist,
+                                  size_t *nsort, const char *str);
 
 /* Returns ARES_SUCCESS if alias found, alias is set.  Returns ARES_ENOTFOUND
  * if not alias found.  Returns other errors on critical failure like
  * ARES_ENOMEM */
-ares_status_t ares_lookup_hostaliases(const ares_channel_t *channel,
-                                      const char *name, char **alias);
+ares_status_t ares_lookup_hostaliases(const ares_channel_t       *channel,
+                                      const char                 *name,
+                                      char * ARES_NUL_TERMINATED *alias);
 
 ares_bool_t ares_parse_port(const char *str, unsigned short *port,
                             ares_bool_t allow_zero);
@@ -766,9 +773,9 @@ ares_status_t ares_sconfig_append_fromstr(const ares_channel_t *channel,
                                           ares_llist_t        **sconfig,
                                           const char           *str,
                                           ares_bool_t           ignore_invalid);
-ares_status_t ares_in_addr_to_sconfig_llist(const struct in_addr *servers,
-                                            size_t                nservers,
-                                            ares_llist_t        **llist);
+ares_status_t ares_in_addr_to_sconfig_llist(
+  const struct in_addr * ARES_COUNTED_BY(nservers) servers, size_t nservers,
+  ares_llist_t **llist);
 ares_status_t ares_get_server_addr(const ares_server_t *server,
                                    ares_buf_t          *buf);
 
@@ -836,9 +843,10 @@ ares_bool_t ares_channel_refuses_silently(const ares_channel_t *channel);
  *  \param[in] flags    Flags from ares_process_flag_t.
  *  \return ARES_SUCCESS, or ARES_ENOMEM on allocation failure.
  */
-ares_status_t ares_process_fds_nolock(ares_channel_t         *channel,
-                                      const ares_fd_events_t *events,
-                                      size_t nevents, unsigned int flags);
+ares_status_t ares_process_fds_nolock(
+  ares_channel_t                                   *channel,
+  const ares_fd_events_t * ARES_COUNTED_BY(nevents) events, size_t nevents,
+  unsigned int flags);
 
 /* Same as ares_gethostbyaddr() except does not take a channel lock.  Use this
  * if a channel lock is already held */
@@ -864,8 +872,9 @@ void ares_gethostbyaddr_nolock(ares_channel_t *channel, const void *addr,
  *                         whose RDATA names must not use name compression.
  *  \return ARES_SUCCESS on success
  */
-ares_status_t ares_dns_name_parse(ares_buf_t *buf, char **name,
-                                  ares_bool_t is_hostname,
+ares_status_t ares_dns_name_parse(ares_buf_t                 *buf,
+                                  char * ARES_NUL_TERMINATED *name,
+                                  ares_bool_t                 is_hostname,
                                   ares_bool_t allow_compression);
 
 /*! Write the DNS name to the buffer in the DNS domain-name syntax as a
@@ -965,9 +974,9 @@ ares_status_t ares_dns_name_in_tld(const char *name, const char *tld,
  *  \return ARES_SUCCESS, ARES_ENOMEM on allocation failure, or ARES_EFORMERR if
  *          orig_wire or restored is NULL.
  */
-ares_status_t ares_dns_name_restore_case(const char *name,
-                                         ares_buf_t *orig_wire,
-                                         char      **restored);
+ares_status_t ares_dns_name_restore_case(const char                 *name,
+                                         ares_buf_t                 *orig_wire,
+                                         char * ARES_NUL_TERMINATED *restored);
 
 /*! Validate that a name is a hostname in the LDH (letters, digits, hyphen)
  *  syntax of RFC 952 as updated by RFC 1123 section 2.1: one or more labels
@@ -1125,7 +1134,8 @@ ares_status_t ares_ddr_select(const ares_dns_record_t *rec,
  *  \param[out] len   Set to 4 for IPv4 or 16 for IPv6, otherwise to 0
  *  \return Pointer into addr, or NULL if addr is NULL or of any other family
  */
-const unsigned char *ares_addr_bytes(const struct ares_addr *addr, size_t *len);
+const unsigned char * ARES_COUNTED_BY(*len)
+ares_addr_bytes(const struct ares_addr *addr, size_t *len);
 
 /*! Compare two IP addresses.
  *  \param[in] addr1 First address
@@ -1169,7 +1179,8 @@ void ares_qcache_flush(ares_qcache_t *cache);
  *  \param[in] dnsrec  Request to derive the key from.
  *  \return allocated key, or NULL on failure.
  */
-char *ares_qcache_calc_key(const ares_dns_record_t *dnsrec);
+char * ARES_NUL_TERMINATED
+ares_qcache_calc_key(const ares_dns_record_t *dnsrec);
 
 /*! Insert a response into the query cache.
  *

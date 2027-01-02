@@ -112,7 +112,7 @@ static size_t ares_evsys_select_wait(ares_event_thread_t *e,
 
   for (i = 0; i < num_fds; i++) {
     /* fdlist has num_fds entries */
-    const ares_event_t *ev = ares_htable_asvp_get_direct(
+    const ares_event_t * ARES_SINGLE ev = ares_htable_asvp_get_direct(
       e->ev_sock_handles, ARES_UNSAFE_BUFFERS(fdlist[i]));
     /* See FD_ZERO() above */
     ARES_UNSAFE_BUFFERS_BEGIN
@@ -140,7 +140,7 @@ static size_t ares_evsys_select_wait(ares_event_thread_t *e,
     for (i = 0; i < num_fds; i++) {
       /* fdlist has num_fds entries */
       ares_socket_t      fd = ARES_UNSAFE_BUFFERS(fdlist[i]);
-      ares_event_t      *ev;
+      ares_event_t * ARES_SINGLE ev;
       ares_event_flags_t flags = 0;
 
       ev = ares_htable_asvp_get_direct(e->ev_sock_handles, fd);

@@ -33,8 +33,8 @@ static int ares_parse_txt_reply_int(const unsigned char *abuf, size_t alen,
   ares_status_t        status;
   struct ares_txt_ext *txt_head = NULL;
   struct ares_txt_ext *txt_last = NULL;
-  struct ares_txt_ext *txt_curr;
-  ares_dns_record_t   *dnsrec = NULL;
+  struct ares_txt_ext * ARES_SINGLE txt_curr;
+  ares_dns_record_t * ARES_SINGLE   dnsrec = NULL;
   size_t               i;
 
   status = ares_dns_parse(abuf, alen, 0, &dnsrec);
@@ -71,6 +71,7 @@ static int ares_parse_txt_reply_int(const unsigned char *abuf, size_t alen,
 
     for (j = 0; j < cnt; j++) {
       const unsigned char *ptr;
+      unsigned char       *txt;
       size_t               ptr_len;
 
       /* Allocate storage for this TXT answer appending it to the list */
@@ -97,12 +98,14 @@ static int ares_parse_txt_reply_int(const unsigned char *abuf, size_t alen,
       ptr = ares_dns_rr_get_abin(rr, ARES_RR_TXT_DATA, j, &ptr_len);
 
       /* Zeroed so the copy below ends in a NUL terminator */
-      txt_curr->txt = ares_malloc_zero(ptr_len + 1);
-      if (txt_curr->txt == NULL) {
+      txt = ares_malloc_zero(ptr_len + 1);
+      if (txt == NULL) {
         status = ARES_ENOMEM; /* LCOV_EXCL_LINE: OutOfMemory */
         goto done;            /* LCOV_EXCL_LINE: OutOfMemory */
       }
-      memcpy(txt_curr->txt, ptr, ptr_len);
+      memcpy(txt, ARES_SET_BOUNDS(const unsigned char *, ptr, ptr_len),
+             ptr_len);
+      txt_curr->txt    = txt;
       txt_curr->length = ptr_len;
     }
   }

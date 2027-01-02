@@ -79,7 +79,9 @@ ares_status_t ares_append_ai_node(int aftype, unsigned short port,
     }
 
     memset(sin, 0, sizeof(*sin));
-    memcpy(&sin->sin_addr.s_addr, adata, sizeof(sin->sin_addr.s_addr));
+    memcpy(&sin->sin_addr.s_addr,
+           ARES_SET_BOUNDS(const void *, adata, sizeof(sin->sin_addr.s_addr)),
+           sizeof(sin->sin_addr.s_addr));
     sin->sin_family = AF_INET;
     sin->sin_port   = htons(port);
 
@@ -92,7 +94,10 @@ ares_status_t ares_append_ai_node(int aftype, unsigned short port,
     }
 
     memset(sin6, 0, sizeof(*sin6));
-    memcpy(&sin6->sin6_addr.s6_addr, adata, sizeof(sin6->sin6_addr.s6_addr));
+    memcpy(
+      &sin6->sin6_addr.s6_addr,
+      ARES_SET_BOUNDS(const void *, adata, sizeof(sin6->sin6_addr.s6_addr)),
+      sizeof(sin6->sin6_addr.s6_addr));
     sin6->sin6_family = AF_INET6;
     sin6->sin6_port   = htons(port);
 
@@ -250,7 +255,7 @@ ares_status_t ares_addrinfo_localhost(const char *name, unsigned short port,
                                       struct ares_addrinfo             *ai)
 {
   ares_status_t              status;
-  struct ares_addrinfo_node *tail = NULL;
+  struct ares_addrinfo_node * ARES_SINGLE tail = NULL;
 
   /* Validate family */
   switch (hints->ai_family) {
@@ -265,7 +270,7 @@ ares_status_t ares_addrinfo_localhost(const char *name, unsigned short port,
   if (ai->name != NULL) {
     ares_free(ai->name);
   }
-  ai->name = ares_strdup(name);
+  ai->name = ARES_SET_SINGLE(char *, ares_strdup(name));
   if (ai->name == NULL) {
     status = ARES_ENOMEM;
     goto done; /* LCOV_EXCL_LINE: OutOfMemory */
@@ -281,14 +286,14 @@ ares_status_t ares_addrinfo_localhost(const char *name, unsigned short port,
   }
 
   if ((hints->ai_flags & ARES_AI_CANONNAME) && ai->cnames == NULL) {
-    struct ares_addrinfo_cname *cnametail = NULL;
+    struct ares_addrinfo_cname * ARES_SINGLE cnametail = NULL;
     struct ares_addrinfo_cname *cname =
       ares_append_addrinfo_cname(&ai->cnames, &cnametail);
     if (cname == NULL) {
       status = ARES_ENOMEM; /* LCOV_EXCL_LINE: OutOfMemory */
       goto done;            /* LCOV_EXCL_LINE: OutOfMemory */
     }
-    cname->name = ares_strdup(name);
+    cname->name = ARES_SET_SINGLE(char *, ares_strdup(name));
     if (cname->name == NULL) {
       status = ARES_ENOMEM; /* LCOV_EXCL_LINE: OutOfMemory */
       goto done;            /* LCOV_EXCL_LINE: OutOfMemory */

@@ -40,7 +40,7 @@ void ares_cancel(ares_channel_t *channel)
   ares_channel_lock_notify(channel);
 
   if (ares_llist_len(channel->all_queries) > 0) {
-    ares_llist_node_t *node = NULL;
+    ares_llist_node_t * ARES_SINGLE node = NULL;
 
     /* Move the current queries to the cancellation list, so that only those
      * queries which were present on entry into this function are cancelled.

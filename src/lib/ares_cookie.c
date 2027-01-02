@@ -216,11 +216,12 @@
 
 #define COOKIE_RESEND_MAX 3
 
-static const unsigned char *
-  ares_dns_cookie_fetch(const ares_dns_record_t *dnsrec, size_t *len)
+static const unsigned char * ARES_COUNTED_BY(*len)
+ares_dns_cookie_fetch(const ares_dns_record_t *dnsrec, size_t *len)
 {
   const ares_dns_rr_t *rr  = ares_dns_get_opt_rr_const(dnsrec);
-  const unsigned char *val = NULL;
+  const unsigned char * ARES_SINGLE val     = NULL;
+  size_t                            val_len = 0;
   *len                     = 0;
 
   if (rr == NULL) {
@@ -228,11 +229,12 @@ static const unsigned char *
   }
 
   if (!ares_dns_rr_get_opt_byid(rr, ARES_RR_OPT_OPTIONS, ARES_OPT_PARAM_COOKIE,
-                                &val, len)) {
+                                &val, &val_len)) {
     return NULL;
   }
 
-  return val;
+  *len = val_len;
+  return ARES_SET_BOUNDS(const unsigned char *, val, val_len);
 }
 
 static ares_bool_t timeval_is_set(const ares_timeval_t *tv)

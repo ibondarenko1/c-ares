@@ -39,7 +39,9 @@ void ares_free_hostent(struct hostent *host)
   ares_free(host->h_name);
 
   /* Both lists are NULL-terminated */
-  ares_free_array(host->h_aliases, SIZE_MAX, ares_free);
-  ares_free_array(host->h_addr_list, SIZE_MAX, ares_free);
+  ares_free_array(ARES_SET_SINGLE(char **, host->h_aliases), SIZE_MAX,
+                  ares_free);
+  ares_free_array(ARES_SET_SINGLE(char **, host->h_addr_list), SIZE_MAX,
+                  ares_free);
   ares_free(host);
 }

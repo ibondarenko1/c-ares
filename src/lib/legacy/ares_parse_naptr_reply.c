@@ -33,8 +33,8 @@ int ares_parse_naptr_reply(const unsigned char *abuf, int alen_int,
   size_t                   alen;
   struct ares_naptr_reply *naptr_head = NULL;
   struct ares_naptr_reply *naptr_last = NULL;
-  struct ares_naptr_reply *naptr_curr;
-  ares_dns_record_t       *dnsrec = NULL;
+  struct ares_naptr_reply * ARES_SINGLE naptr_curr;
+  ares_dns_record_t * ARES_SINGLE       dnsrec = NULL;
   size_t                   i;
 
   *naptr_out = NULL;
@@ -58,7 +58,7 @@ int ares_parse_naptr_reply(const unsigned char *abuf, int alen_int,
   for (i = 0; i < ares_dns_record_rr_cnt(dnsrec, ARES_SECTION_ANSWER); i++) {
     const ares_dns_rr_t *rr =
       ares_dns_record_rr_get(dnsrec, ARES_SECTION_ANSWER, i);
-    const char *replacement;
+    const char * ARES_NUL_TERMINATED replacement;
 
     if (rr == NULL) {
       /* Shouldn't be possible */
@@ -119,7 +119,7 @@ int ares_parse_naptr_reply(const unsigned char *abuf, int alen_int,
       status = ARES_ENOMEM; /* LCOV_EXCL_LINE: OutOfMemory */
       goto done;            /* LCOV_EXCL_LINE: OutOfMemory */
     }
-    naptr_curr->replacement = ares_strdup(replacement);
+    naptr_curr->replacement = ARES_SET_SINGLE(char *, ares_strdup(replacement));
     if (naptr_curr->replacement == NULL) {
       status = ARES_ENOMEM; /* LCOV_EXCL_LINE: OutOfMemory */
       goto done;            /* LCOV_EXCL_LINE: OutOfMemory */

@@ -32,7 +32,7 @@ static int ares_create_query_int(const char *name, int dnsclass, int type,
                                  int max_udp_size)
 {
   ares_status_t      status;
-  ares_dns_record_t *dnsrec = NULL;
+  ares_dns_record_t * ARES_SINGLE dnsrec = NULL;
   size_t             len;
   ares_dns_flags_t   rd_flag = rd ? ARES_FLAG_RD : 0;
 

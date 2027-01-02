@@ -33,7 +33,7 @@ struct ares_htable_vpstr {
 
 typedef struct {
   void                *key;
-  char                *val;
+  char * ARES_NUL_TERMINATED val;
   ares_htable_vpstr_t *parent;
 } ares_htable_vpstr_bucket_t;
 
@@ -54,13 +54,13 @@ static unsigned int hash_func(const void *key, unsigned int seed)
 
 static const void *bucket_key(const void *bucket)
 {
-  const ares_htable_vpstr_bucket_t *arg = bucket;
+  const ares_htable_vpstr_bucket_t * ARES_SINGLE arg = bucket;
   return arg->key;
 }
 
 static void bucket_free(void *bucket)
 {
-  ares_htable_vpstr_bucket_t *arg = bucket;
+  ares_htable_vpstr_bucket_t * ARES_SINGLE arg = bucket;
 
   ares_free(arg->val);
 
@@ -138,7 +138,7 @@ fail:
 ares_bool_t ares_htable_vpstr_get(const ares_htable_vpstr_t *htable,
                                   const void *key, const char **val)
 {
-  const ares_htable_vpstr_bucket_t *bucket = NULL;
+  const ares_htable_vpstr_bucket_t * ARES_SINGLE bucket = NULL;
 
   if (val) {
     *val = NULL;
@@ -162,7 +162,7 @@ ares_bool_t ares_htable_vpstr_get(const ares_htable_vpstr_t *htable,
 const char *ares_htable_vpstr_get_direct(const ares_htable_vpstr_t *htable,
                                          const void                *key)
 {
-  const char *val = NULL;
+  const char * ARES_NUL_TERMINATED val = NULL;
   ares_htable_vpstr_get(htable, key, &val);
   return val;
 }
