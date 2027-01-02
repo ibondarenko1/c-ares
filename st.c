@@ -16,7 +16,7 @@ static char *slurp(const char *p, DWORD *n){ FILE *f=fopen(p,"rb"); char *b; if(
 static BYTE *pem(const char *t,DWORD *n){ BYTE *d=malloc(20000); *n=20000; if(!CryptStringToBinaryA(t,0,CRYPT_STRING_BASE64HEADER,d,n,NULL,NULL)){printf("pem %08lx\n",GetLastError());exit(1);} return d; }
 int main(int c,char **v){
  WSADATA w; SOCKET s; struct sockaddr_in a; DWORD n,dn; char *t; BYTE *d; PCCERT_CONTEXT cert; NCRYPT_PROV_HANDLE prov; NCRYPT_KEY_HANDLE key=0; SECURITY_STATUS ss; WCHAR pw[100]; NCryptBuffer b; NCryptBufferDesc bd; HCERTSTORE st;
- CredHandle anon,cli; CtxtHandle ctx; TimeStamp ts; static char in[200000]; int inlen=0,have=0,usecli=0; const char *next;
+ CredHandle anon,cli; CtxtHandle ctx; TimeStamp ts; static char in[200000]; int inlen=0,have=0,usecli=0,round=0; const char *next;
  (void)c; WSAStartup(0x202,&w);
  if(!strcmp(v[5],"pfx")){ CRYPT_DATA_BLOB pb; t=slurp(v[2],&n); pb.pbData=(BYTE*)t; pb.cbData=n; MultiByteToWideChar(CP_UTF8,0,v[4],-1,pw,100); st=PFXImportCertStore(&pb,pw,PKCS12_NO_PERSIST_KEY); printf("pfx store %p %08lx\n",(void*)st,st?0:GetLastError()); if(!st) return 1; cert=CertFindCertificateInStore(st,X509_ASN_ENCODING,0,CERT_FIND_HAS_PRIVATE_KEY,NULL,NULL); printf("cert %p\n",(void*)cert); if(!cert) return 1; { CERT_KEY_CONTEXT kc; DWORD l=sizeof kc; memset(&kc,0,sizeof kc); if(CertGetCertificateContextProperty(cert,CERT_KEY_CONTEXT_PROP_ID,&kc,&l)) printf("key spec %08lx\n",kc.dwKeySpec); else printf("no key context %08lx\n",GetLastError()); l=0; printf("key prov info %d\n",CertGetCertificateContextProperty(cert,CERT_KEY_PROV_INFO_PROP_ID,NULL,&l)); } goto acquire; }
  st=CertOpenStore(CERT_STORE_PROV_MEMORY,0,0,0,NULL);
@@ -47,13 +47,13 @@ acquire:
    else { SCHANNEL_CRED cr; memset(&cr,0,sizeof cr); cr.dwVersion=SCHANNEL_CRED_VERSION; cr.dwFlags=SCH_CRED_MANUAL_CRED_VALIDATION|SCH_CRED_NO_DEFAULT_CREDS|SCH_USE_STRONG_CRYPTO; cr.grbitEnabledProtocols=SP_PROT_TLS1_2_CLIENT; if(i){cr.cCreds=1;cr.paCred=&cert;} ss=AcquireCredentialsHandleA(NULL,(char*)UNISP_NAME_A,SECPKG_CRED_OUTBOUND,NULL,&cr,NULL,NULL,h,&ts); }
    printf("acquire %s %08lx\n",i?"client":"anonymous",ss); if(ss) return 2; } }
  if(!strcmp(v[5],"named")&&!getenv("KEEP")){ printf("delete %08lx\n",NCryptDeleteKey(key,0)); key=0; }
- s=socket(AF_INET,SOCK_STREAM,0); memset(&a,0,sizeof a); a.sin_family=AF_INET; a.sin_port=htons((u_short)atoi(v[1])); a.sin_addr.s_addr=htonl(INADDR_LOOPBACK); if(connect(s,(struct sockaddr*)&a,sizeof a)){printf("connect %d\n",WSAGetLastError());return 1;}
+ again: s=socket(AF_INET,SOCK_STREAM,0); memset(&a,0,sizeof a); a.sin_family=AF_INET; a.sin_port=htons((u_short)(round?8812+8813-atoi(v[1]):atoi(v[1]))); a.sin_addr.s_addr=htonl(INADDR_LOOPBACK); if(connect(s,(struct sockaddr*)&a,sizeof a)){printf("connect %d\n",WSAGetLastError());return 1;}
  { int reinvoke=0; for(;;){ SecBuffer ib[2],ob[2]; SecBufferDesc id={SECBUFFER_VERSION,2,ib},od={SECBUFFER_VERSION,2,ob}; ULONG fl=0; int i;
    if(have && !reinvoke){ int r=recv(s,in+inlen,sizeof in-inlen,0); if(r<=0){printf("recv %d %d\n",r,WSAGetLastError());return 3;} inlen+=r; }
    reinvoke=0;
    ib[0].BufferType=SECBUFFER_TOKEN; ib[0].pvBuffer=in; ib[0].cbBuffer=inlen; ib[1].BufferType=SECBUFFER_EMPTY; ib[1].pvBuffer=NULL; ib[1].cbBuffer=0;
    memset(ob,0,sizeof ob); ob[0].BufferType=SECBUFFER_TOKEN; ob[1].BufferType=SECBUFFER_ALERT;
-   ss=InitializeSecurityContextA(usecli?&cli:&anon,have?&ctx:NULL,(char*)"dot.test",ISC_REQ_SEQUENCE_DETECT|ISC_REQ_REPLAY_DETECT|ISC_REQ_CONFIDENTIALITY|ISC_REQ_EXTENDED_ERROR|ISC_REQ_ALLOCATE_MEMORY|ISC_REQ_STREAM|ISC_REQ_MANUAL_CRED_VALIDATION|(usecli?ISC_REQ_USE_SUPPLIED_CREDS:0),0,0,have?&id:NULL,0,have?NULL:&ctx,&od,&fl,&ts);
+   ss=InitializeSecurityContextA(usecli?&cli:&anon,have?&ctx:NULL,(char*)"dot.test",ISC_REQ_SEQUENCE_DETECT|ISC_REQ_REPLAY_DETECT|ISC_REQ_CONFIDENTIALITY|ISC_REQ_EXTENDED_ERROR|ISC_REQ_ALLOCATE_MEMORY|ISC_REQ_STREAM|ISC_REQ_MANUAL_CRED_VALIDATION|(usecli?ISC_REQ_USE_SUPPLIED_CREDS:0),0,0,have?&id:NULL,0,&ctx,&od,&fl,&ts);
    printf("ISC(%s) in %d -> %08lx out %lu extra %lu\n",usecli?"client":"anon",inlen,ss,ob[0].cbBuffer,ib[1].BufferType==SECBUFFER_EXTRA?ib[1].cbBuffer:0);
    if(ss==SEC_E_OK||ss==SEC_I_CONTINUE_NEEDED||ss==SEC_I_INCOMPLETE_CREDENTIALS) have=1;
    for(i=0;i<2;i++) if(ob[i].cbBuffer&&ob[i].pvBuffer){ send(s,ob[i].pvBuffer,ob[i].cbBuffer,0); FreeContextBuffer(ob[i].pvBuffer); }
@@ -61,6 +61,7 @@ acquire:
    if(ss==SEC_I_INCOMPLETE_CREDENTIALS){ PCCERT_CONTEXT rc=NULL; SECURITY_STATUS q; SecPkgContext_ConnectionInfo ci; char nm[200]="";
      q=QueryContextAttributes(&ctx,SECPKG_ATTR_REMOTE_CERT_CONTEXT,&rc); if(!q&&rc) CertGetNameStringA(rc,CERT_NAME_SIMPLE_DISPLAY_TYPE,0,NULL,nm,200); printf("  server asks for a certificate; remote cert %08lx '%s'",q,nm);
      memset(&ci,0,sizeof ci); q=QueryContextAttributes(&ctx,SECPKG_ATTR_CONNECTION_INFO,&ci); printf(" conn info %08lx proto %lx\n",q,ci.dwProtocol);
+     { SecPkgContext_IssuerListInfoEx li; memset(&li,0,sizeof li); q=QueryContextAttributes(&ctx,SECPKG_ATTR_ISSUER_LIST_EX,&li); printf("  issuer list %08lx %lu\n",q,li.cIssuers); }
      if(usecli){puts("  again, giving up");return 4;} usecli=1; reinvoke=1; continue; }
    if(ss!=SEC_E_OK&&ss!=SEC_I_CONTINUE_NEEDED) return 5;
    if(ib[1].BufferType==SECBUFFER_EXTRA){ memmove(in,in+inlen-ib[1].cbBuffer,ib[1].cbBuffer); inlen=ib[1].cbBuffer; if(ss==SEC_I_CONTINUE_NEEDED) reinvoke=1; } else inlen=0;
@@ -72,5 +73,6 @@ acquire:
   if(ss==SEC_I_RENEGOTIATE){ for(i=0;i<4;i++) if(m[i].BufferType==SECBUFFER_EXTRA) break; if(i<4){ SecBuffer ib[2],ob[1]; SecBufferDesc id={SECBUFFER_VERSION,2,ib},od={SECBUFFER_VERSION,1,ob}; ULONG fl; memmove(in,m[i].pvBuffer,m[i].cbBuffer); inlen=m[i].cbBuffer; ib[0].BufferType=SECBUFFER_TOKEN; ib[0].pvBuffer=in; ib[0].cbBuffer=inlen; ib[1].BufferType=SECBUFFER_EMPTY; ib[1].pvBuffer=NULL; ib[1].cbBuffer=0; memset(ob,0,sizeof ob); ob[0].BufferType=SECBUFFER_TOKEN;
      ss=InitializeSecurityContextA(usecli?&cli:&anon,&ctx,(char*)"dot.test",ISC_REQ_SEQUENCE_DETECT|ISC_REQ_REPLAY_DETECT|ISC_REQ_CONFIDENTIALITY|ISC_REQ_ALLOCATE_MEMORY|ISC_REQ_STREAM|ISC_REQ_MANUAL_CRED_VALIDATION|ISC_REQ_USE_SUPPLIED_CREDS,0,0,&id,0,NULL,&od,&fl,&ts); printf("post ISC %08lx\n",ss); if(ib[1].BufferType==SECBUFFER_EXTRA){ memmove(in,in+inlen-ib[1].cbBuffer,ib[1].cbBuffer); inlen=ib[1].cbBuffer; } else inlen=0; continue; } }
   break; }
+ closesocket(s); if(!round&&getenv("TWICE")){ puts("-- second connection, other server"); round=1; inlen=have=usecli=0; goto again; }
  if(!strcmp(v[5],"named")&&key) printf("delete at the end %08lx\n",NCryptDeleteKey(key,0));
- closesocket(s); return 0; }
+ return 0; }
