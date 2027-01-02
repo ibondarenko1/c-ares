@@ -32,6 +32,7 @@ jobs:
           ./ci/build.sh
           grep -qF -- '-fstack-protector-strong' cmakebld/build.ninja
           grep -qF -- '-ftrivial-auto-var-init=zero' cmakebld/build.ninja
+          grep -qF -- '-fbounds-safety' cmakebld/build.ninja
           ./ci/test.sh
       # Reuses the build above (the next step replaces cmakebld) rather than
       # building the same configuration a second time.
