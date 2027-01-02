@@ -450,6 +450,56 @@ ares_bool_t ares_tls_drbg_reseed_counter(const ares_crypto_ctx_t *crypto_ctx,
 }
 #  endif
 
+ares_status_t ares_tls_set_client_cert(ares_crypto_ctx_t   *crypto_ctx,
+                                       const unsigned char *cert,
+                                       size_t               cert_len,
+                                       const unsigned char *key, size_t key_len,
+                                       const char *password)
+{
+  ares_status_t status;
+
+  if ((cert == NULL) != (cert_len == 0) || (key == NULL) != (key_len == 0) ||
+      (cert == NULL) != (key == NULL) || (key == NULL && password != NULL)) {
+    return ARES_EFORMERR;
+  }
+
+  if (cert == NULL && crypto_ctx->imp_ctx == NULL) {
+    return ARES_SUCCESS; /* There is no client certificate yet */
+  }
+
+  status = ares_crypto_ctx_ensure_backend(crypto_ctx);
+  if (status != ARES_SUCCESS) {
+    return status; /* LCOV_EXCL_LINE: OutOfMemory */
+  }
+
+  status = ares_tlsimp_set_client_cert(crypto_ctx->imp_ctx, cert, cert_len, key,
+                                       key_len, password);
+  if (status != ARES_SUCCESS) {
+    return status;
+  }
+
+  /* A server doesn't ask for the certificate again when a session is resumed */
+  ares_tls_session_cache_clear(crypto_ctx);
+
+  return ARES_SUCCESS;
+}
+
+ares_status_t ares_tls_dup_client_cert(ares_crypto_ctx_t       *dest,
+                                       const ares_crypto_ctx_t *src)
+{
+  ares_status_t status;
+
+  if (src->imp_ctx == NULL || !ares_tlsimp_has_client_cert(src->imp_ctx)) {
+    return ARES_SUCCESS;
+  }
+
+  status = ares_crypto_ctx_ensure_backend(dest);
+  if (status != ARES_SUCCESS) {
+    return status; /* LCOV_EXCL_LINE: OutOfMemory */
+  }
+  return ares_tlsimp_dup_client_cert(dest->imp_ctx, src->imp_ctx);
+}
+
 #  if defined(CARES_CRYPTO_OPENSSL) && !defined(_WIN32)
 ares_status_t ares_tls_load_ca_paths(ares_crypto_ctx_t *crypto_ctx,
                                      const char *files, const char *dirs)
