@@ -27,6 +27,7 @@
 #include "ares_private.h"
 
 #ifdef CARES_CRYPTO_OPENSSL
+#  include <openssl/conf.h>
 #  include <openssl/crypto.h>
 #  include <openssl/provider.h>
 #  include <openssl/ssl.h>
@@ -71,7 +72,9 @@
 
 struct ares_cryptoimp_ctx {
   OSSL_LIB_CTX      *libctx;
-  OSSL_PROVIDER     *default_provider;
+  /* Loaded by c-ares, NULL if the configuration of the host selects them */
+  OSSL_PROVIDER     *provider;
+  OSSL_PROVIDER     *base_provider; /* Only with the FIPS provider */
   SSL_CTX           *sslctx;
   BIO_METHOD        *bio_method;
   ares_crypto_ctx_t *crypto; /* Owning channel crypto context */
@@ -642,8 +645,11 @@ void ares_cryptoimp_ctx_destroy(ares_cryptoimp_ctx_t *ctx)
   }
   BIO_meth_free(ctx->bio_method);
   SSL_CTX_free(ctx->sslctx);
-  if (ctx->default_provider != NULL) {
-    OSSL_PROVIDER_unload(ctx->default_provider);
+  if (ctx->provider != NULL) {
+    OSSL_PROVIDER_unload(ctx->provider);
+  }
+  if (ctx->base_provider != NULL) {
+    OSSL_PROVIDER_unload(ctx->base_provider);
   }
   OSSL_LIB_CTX_free(ctx->libctx);
   ares_free(ctx);
@@ -702,6 +708,13 @@ ares_bool_t ares_tlsimp_drbg_reseed_counter(const ares_cryptoimp_ctx_t *ctx,
   }
   ERR_pop_to_mark();
   return ok;
+}
+
+void ares_tlsimp_ossl_objects(const ares_cryptoimp_ctx_t *ctx, void **libctx,
+                              void **sslctx)
+{
+  *libctx = ctx->libctx;
+  *sslctx = ctx->sslctx;
 }
 
 static int ares_ossl_bio_read_ex(BIO *b, char *buf, size_t len,
@@ -821,10 +834,409 @@ static void ares_ossl_sslsess_remove_cb(SSL_CTX *ctx, SSL_SESSION *sess)
   ares_tls_session_remove(crypto_ctx->crypto, sess);
 }
 
+/* TLS 1.2 only with ECDHE and authenticated encryption.  RFC 9325 section
+ * 4.1 says not to negotiate RSA key transport or finite-field DHE (no
+ * forward secrecy, fragile), and section 4.2 recommends the ECDHE AES-GCM
+ * suites.  ChaCha20-Poly1305 is added for hosts without AES hardware, and
+ * CBC is left out entirely even though section 4.2 allows it with
+ * encrypt-then-MAC.  TLS 1.3 suites are configured separately and all
+ * qualify. */
+#  define ARES_OSSL_TLS12_CIPHERS    \
+    "ECDHE-ECDSA-AES128-GCM-SHA256:" \
+    "ECDHE-RSA-AES128-GCM-SHA256:"   \
+    "ECDHE-ECDSA-AES256-GCM-SHA384:" \
+    "ECDHE-RSA-AES256-GCM-SHA384:"   \
+    "ECDHE-ECDSA-CHACHA20-POLY1305:" \
+    "ECDHE-RSA-CHACHA20-POLY1305"
+
+/* 112-bit.  Level 3 rejects the RSA-2048 certificates common on public
+ * resolvers, and turns off the session tickets of TLS 1.2. */
+#  define ARES_OSSL_SECURITY_LEVEL 2
+
+/*! Apply the requirements of c-ares to an SSL_CTX that has the configuration of
+ *  the host.  They only add to it: whatever the host doesn't allow stays
+ *  forbidden. */
+static ares_status_t ares_ossl_tighten_host_config(SSL_CTX *sslctx)
+{
+  const STACK_OF(SSL_CIPHER) *ciphers = SSL_CTX_get_ciphers(sslctx);
+  ares_array_t *wanted                = NULL;
+  ares_buf_t   *list                  = NULL;
+  char         *str                   = NULL;
+  ares_status_t status;
+  int           i;
+
+  /* 0 stands for the lowest version that OpenSSL supports */
+  if (SSL_CTX_get_min_proto_version(sslctx) < TLS1_2_VERSION) {
+    SSL_CTX_set_min_proto_version(sslctx, TLS1_2_VERSION);
+  }
+  if (SSL_CTX_get_security_level(sslctx) < ARES_OSSL_SECURITY_LEVEL) {
+    SSL_CTX_set_security_level(sslctx, ARES_OSSL_SECURITY_LEVEL);
+  }
+
+  status = ares_array_strsplit(ARES_OSSL_TLS12_CIPHERS, ":", &wanted);
+  if (status != ARES_SUCCESS) {
+    goto done; /* LCOV_EXCL_LINE: OutOfMemory */
+  }
+  list = ares_buf_create();
+  if (list == NULL) {
+    status = ARES_ENOMEM; /* LCOV_EXCL_LINE: OutOfMemory */
+    goto done;            /* LCOV_EXCL_LINE: OutOfMemory */
+  }
+
+  /* The suites that are allowed by both, in the order of the host.  This skips
+   * the TLS 1.3 suites, which stay as the host has them. */
+  for (i = 0; i < sk_SSL_CIPHER_num(ciphers); i++) {
+    const char *name = SSL_CIPHER_get_name(sk_SSL_CIPHER_value(ciphers, i));
+    size_t      j;
+
+    for (j = 0; j < ares_array_len(wanted); j++) {
+      if (!ares_streq(name, ares_array_at_str(wanted, j))) {
+        continue;
+      }
+      if ((ares_buf_len(list) > 0 &&
+           ares_buf_append_byte(list, ':') != ARES_SUCCESS) ||
+          ares_buf_append_str(list, name) != ARES_SUCCESS) {
+        status = ARES_ENOMEM; /* LCOV_EXCL_LINE: OutOfMemory */
+        goto done;            /* LCOV_EXCL_LINE: OutOfMemory */
+      }
+    }
+  }
+
+  if (ares_buf_len(list) == 0) {
+    /* No suite is left for TLS 1.2 */
+    SSL_CTX_set_min_proto_version(sslctx, TLS1_3_VERSION);
+    goto done;
+  }
+
+  str  = ares_buf_finish_str(list, NULL);
+  list = NULL;
+  if (str == NULL || SSL_CTX_set_cipher_list(sslctx, str) != 1) {
+    status = ARES_ENOMEM; /* LCOV_EXCL_LINE: OutOfMemory */
+  }
+
+done:
+  ares_free(str);
+  ares_buf_destroy(list);
+  ares_array_destroy(wanted);
+  return status;
+}
+
+/*! Find the configuration file that OpenSSL loads by default.  Release the path
+ *  with ares_free(). */
+static ares_status_t ares_ossl_config_file(ares_bool_t ignore_env, char **path)
+{
+  const char *dir;
+  ares_buf_t *buf;
+  char       *file;
+
+  if (!ignore_env) {
+    /* $OPENSSL_CONF, or openssl.cnf in the directory below */
+    file = CONF_get1_default_config_file();
+    if (file == NULL) {
+      return ARES_EFILE; /* LCOV_EXCL_LINE: UntestablePath */
+    }
+    *path = ares_strdup(file);
+    OPENSSL_free(file);
+    return *path != NULL ? ARES_SUCCESS : ARES_ENOMEM;
+  }
+
+  dir = X509_get_default_cert_area();
+  if (dir == NULL) {
+    return ARES_EFILE; /* LCOV_EXCL_LINE: UntestablePath */
+  }
+  buf = ares_buf_create();
+  if (ares_buf_append_str(buf, dir) != ARES_SUCCESS ||
+      ares_buf_append_str(buf, "/openssl.cnf") != ARES_SUCCESS) {
+    ares_buf_destroy(buf); /* LCOV_EXCL_LINE: OutOfMemory */
+    return ARES_ENOMEM;    /* LCOV_EXCL_LINE: OutOfMemory */
+  }
+  *path = ares_buf_finish_str(buf, NULL);
+  return *path != NULL ? ARES_SUCCESS : ARES_ENOMEM;
+}
+
+/*! The name of a setting without the prefix that makes it unique in its
+ *  section, such as "TLS.MinProtocol" */
+static const char *ares_ossl_conf_name(const CONF_VALUE *setting)
+{
+  const char *dot = ares_strchr(setting->name, '.');
+
+  return dot != NULL ? ARES_UNSAFE_BUFFERS(dot + 1) : setting->name;
+}
+
+/*! Whether a setting of a provider is turned on.  OpenSSL 3.0 ignores the
+ *  value. */
+static ares_bool_t ares_ossl_conf_is_on(const CONF_VALUE *setting)
+{
+  return ares_strcaseeq(setting->value, "0") ||
+             ares_strcaseeq(setting->value, "no") ||
+             ares_strcaseeq(setting->value, "false") ||
+             ares_strcaseeq(setting->value, "off")
+           ? ARES_FALSE
+           : ARES_TRUE;
+}
+
+/*! Whether an entry of the main section runs a module.  A suffix after a dot
+ *  makes the entry unique in its section. */
+static ares_bool_t ares_ossl_conf_is_module(const CONF_VALUE *entry,
+                                            const char       *module)
+{
+  size_t len = ares_strlen(module);
+  char   end;
+
+  if (!ares_streq_max(entry->name, module, len)) {
+    return ARES_FALSE;
+  }
+  end = ARES_UNSAFE_BUFFERS(entry->name[len]);
+  return end == '\0' || end == '.' ? ARES_TRUE : ARES_FALSE;
+}
+
+/*! Run the modules of the configuration that set up a library context, for the
+ *  one of \p conf.
+ *
+ *  OSSL_LIB_CTX_load_config() also runs the other ones, which change the
+ *  state of the whole process.  Before OpenSSL 4.0, "ssl_conf" frees and
+ *  replaces a global list that SSL_CTX_new() reads in other threads without
+ *  a lock.  "oid_section" fails if the application has already loaded the
+ *  configuration. */
+static ares_status_t ares_ossl_run_modules(const CONF *conf,
+                                           STACK_OF(CONF_VALUE) * entries)
+{
+  STACK_OF(CONF_VALUE) *others = sk_CONF_VALUE_new_null();
+  ares_status_t status         = ARES_SUCCESS;
+  CONF_VALUE   *entry;
+  int           i;
+
+  if (others == NULL) {
+    return ARES_ENOMEM; /* LCOV_EXCL_LINE: OutOfMemory */
+  }
+
+  /* CONF_modules_load() can't be told which ones to run, so take the other
+   * ones out of the section */
+  for (i = sk_CONF_VALUE_num(entries) - 1; i >= 0; i--) {
+    entry = sk_CONF_VALUE_value(entries, i);
+    if (ares_ossl_conf_is_module(entry, "providers") ||
+        ares_ossl_conf_is_module(entry, "alg_section") ||
+        ares_ossl_conf_is_module(entry, "random")) {
+      continue;
+    }
+    if (sk_CONF_VALUE_push(others, entry) <= 0) {
+      status = ARES_ENOMEM; /* LCOV_EXCL_LINE: OutOfMemory */
+      goto done;            /* LCOV_EXCL_LINE: OutOfMemory */
+    }
+    sk_CONF_VALUE_delete(entries, i);
+  }
+
+  if (CONF_modules_load(conf, NULL, 0) <= 0) {
+    status = ARES_EFILE;
+  }
+
+done:
+  /* NCONF_free() releases the entries of a section */
+  while ((entry = sk_CONF_VALUE_pop(others)) != NULL) {
+    sk_CONF_VALUE_push(entries, entry);
+  }
+  sk_CONF_VALUE_free(others);
+  return status;
+}
+
+/*! Check that the providers are there that a "providers" section activates.
+ *  OpenSSL goes on without the ones that it can't load. */
+static ares_status_t ares_ossl_check_providers(OSSL_LIB_CTX *libctx,
+                                               const CONF   *conf,
+                                               const char   *section)
+{
+  const STACK_OF(CONF_VALUE) *providers = NCONF_get_section(conf, section);
+  int i;
+
+  for (i = 0; i < sk_CONF_VALUE_num(providers); i++) {
+    const CONF_VALUE *provider = sk_CONF_VALUE_value(providers, i);
+    const STACK_OF(CONF_VALUE) *settings =
+      NCONF_get_section(conf, provider->value);
+    const char *name     = ares_ossl_conf_name(provider);
+    ares_bool_t activate = ARES_FALSE;
+    ares_bool_t optional = ARES_FALSE;
+    int         j;
+
+    for (j = 0; j < sk_CONF_VALUE_num(settings); j++) {
+      const CONF_VALUE *setting = sk_CONF_VALUE_value(settings, j);
+      const char       *key     = ares_ossl_conf_name(setting);
+
+      if (ares_streq(key, "identity")) {
+        name = setting->value;
+      } else if (ares_streq(key, "activate")) {
+        activate = ares_ossl_conf_is_on(setting);
+      } else if (ares_streq(key, "soft_load")) {
+        optional = ares_ossl_conf_is_on(setting);
+      }
+    }
+
+    if (activate && !optional && !OSSL_PROVIDER_available(libctx, name)) {
+      return ARES_EFILE;
+    }
+  }
+  return ARES_SUCCESS;
+}
+
+/*! Load the OpenSSL configuration of the host into the library context of
+ *  c-ares.  \p conf is for ares_ossl_apply_host_tls_config(). */
+static ares_status_t ares_ossl_load_host_config(OSSL_LIB_CTX *libctx,
+                                                ares_bool_t   ignore_env,
+                                                CONF        **conf)
+{
+  STACK_OF(CONF_VALUE) * entries;
+  const char   *section;
+  char         *path = NULL;
+  ares_status_t status;
+  int           i;
+
+  status = ares_ossl_config_file(ignore_env, &path);
+  if (status != ARES_SUCCESS) {
+    return status; /* LCOV_EXCL_LINE: OutOfMemory */
+  }
+
+  *conf = NCONF_new_ex(libctx, NULL);
+  if (*conf == NULL) {
+    status = ARES_ENOMEM; /* LCOV_EXCL_LINE: OutOfMemory */
+    goto done;            /* LCOV_EXCL_LINE: OutOfMemory */
+  }
+  if (NCONF_load(*conf, path, NULL) <= 0) {
+    status = ARES_EFILE;
+    goto done;
+  }
+
+  section = NCONF_get_string(*conf, NULL, "openssl_conf");
+  if (section == NULL) {
+    /* The file has nothing for the library */
+    goto done;
+  }
+  entries = NCONF_get_section(*conf, section);
+  if (entries == NULL) {
+    status = ARES_EFILE;
+    goto done;
+  }
+
+  status = ares_ossl_run_modules(*conf, entries);
+  for (i = 0; status == ARES_SUCCESS && i < sk_CONF_VALUE_num(entries); i++) {
+    const CONF_VALUE *entry = sk_CONF_VALUE_value(entries, i);
+
+    if (ares_ossl_conf_is_module(entry, "providers")) {
+      status = ares_ossl_check_providers(libctx, *conf, entry->value);
+    }
+  }
+
+done:
+  ares_free(path);
+  return status;
+}
+
+/*! Apply the "system_default" settings of a "ssl_conf" section */
+static ares_status_t ares_ossl_apply_system_default(SSL_CTX    *sslctx,
+                                                    const CONF *conf,
+                                                    const char *ssl_conf)
+{
+  const STACK_OF(CONF_VALUE) * settings;
+  const char   *section = NCONF_get_string(conf, ssl_conf, "system_default");
+  SSL_CONF_CTX *cctx;
+  ares_status_t status = ARES_SUCCESS;
+  int           i;
+
+  if (section == NULL) {
+    return ARES_SUCCESS;
+  }
+
+  cctx = SSL_CONF_CTX_new();
+  if (cctx == NULL) {
+    return ARES_ENOMEM; /* LCOV_EXCL_LINE: OutOfMemory */
+  }
+  SSL_CONF_CTX_set_flags(cctx, SSL_CONF_FLAG_FILE | SSL_CONF_FLAG_CLIENT);
+  SSL_CONF_CTX_set_ssl_ctx(cctx, sslctx);
+
+  settings = NCONF_get_section(conf, section);
+  for (i = 0; i < sk_CONF_VALUE_num(settings); i++) {
+    const CONF_VALUE *setting = sk_CONF_VALUE_value(settings, i);
+
+    /* -2 is for a command that this OpenSSL doesn't have for clients */
+    int rv = SSL_CONF_cmd(cctx, ares_ossl_conf_name(setting), setting->value);
+    if (rv <= 0 && rv != -2) {
+      status = ARES_EFILE;
+      break;
+    }
+  }
+  if (!SSL_CONF_CTX_finish(cctx)) {
+    status = ARES_EFILE; /* LCOV_EXCL_LINE: DefensiveCoding */
+  }
+  SSL_CONF_CTX_free(cctx);
+  return status;
+}
+
+/*! Apply the TLS settings of the configuration of the host.  OpenSSL does this
+ *  for every SSL_CTX, but with the configuration that the application has
+ *  loaded. */
+static ares_status_t ares_ossl_apply_host_tls_config(SSL_CTX    *sslctx,
+                                                     const CONF *conf)
+{
+  const char *section = NCONF_get_string(conf, NULL, "openssl_conf");
+  const STACK_OF(CONF_VALUE) *entries =
+    section != NULL ? NCONF_get_section(conf, section) : NULL;
+  ares_status_t status = ARES_SUCCESS;
+  int           i;
+
+  for (i = 0; status == ARES_SUCCESS && i < sk_CONF_VALUE_num(entries); i++) {
+    const CONF_VALUE *entry = sk_CONF_VALUE_value(entries, i);
+
+    if (ares_ossl_conf_is_module(entry, "ssl_conf")) {
+      status = ares_ossl_apply_system_default(sslctx, conf, entry->value);
+    }
+  }
+  return status;
+}
+
+/*! Load the providers for the library context of c-ares.  \p conf is set if
+ *  the configuration of the host selects them. */
+static ares_status_t ares_ossl_load_providers(ares_cryptoimp_ctx_t *ctx,
+                                              CONF                **conf)
+{
+  ares_bool_t host_config = ares_crypto_ctx_get_host_config(ctx->crypto);
+
+  if (host_config) {
+    ares_status_t status = ares_ossl_load_host_config(
+      ctx->libctx, ares_crypto_ctx_get_ignore_env(ctx->crypto), conf);
+    if (status != ARES_SUCCESS) {
+      return status;
+    }
+  }
+
+  if (ares_crypto_ctx_get_fips(ctx->crypto)) {
+    ctx->provider = OSSL_PROVIDER_load(ctx->libctx, "fips");
+    if (ctx->provider == NULL) {
+      return ARES_ENOTIMP;
+    }
+    /* LCOV_EXCL_START: UntestablePath */
+    /* Reads certificates and keys, which the FIPS provider doesn't do */
+    ctx->base_provider = OSSL_PROVIDER_load(ctx->libctx, "base");
+    if (ctx->base_provider == NULL ||
+        EVP_default_properties_enable_fips(ctx->libctx, 1) != 1) {
+      return ARES_ENOMEM;
+    }
+    return ARES_SUCCESS;
+    /* LCOV_EXCL_STOP */
+  }
+
+  /* Without a provider in the configuration, OpenSSL loads the default one */
+  if (!host_config) {
+    ctx->provider = OSSL_PROVIDER_load(ctx->libctx, "default");
+    if (ctx->provider == NULL) {
+      return ARES_ENOMEM; /* LCOV_EXCL_LINE: OutOfMemory */
+    }
+  }
+  return ARES_SUCCESS;
+}
+
 ares_status_t ares_cryptoimp_ctx_init(ares_cryptoimp_ctx_t **ctx,
                                       ares_crypto_ctx_t     *crypto)
 {
   ares_status_t status;
+  CONF         *conf = NULL;
 
   *ctx = ares_malloc_zero(sizeof(**ctx));
   if (*ctx == NULL) {
@@ -833,12 +1245,17 @@ ares_status_t ares_cryptoimp_ctx_init(ares_cryptoimp_ctx_t **ctx,
 
   (*ctx)->crypto = crypto;
 
-  /* A private library context isolates c-ares from the host application's
-   * OpenSSL configuration.  Accepted tradeoffs: only the "default" provider is
-   * loaded, so openssl.cnf and system providers (notably FIPS) do not apply;
-   * and each thread that used it must call OPENSSL_thread_stop_ex() before it
-   * is freed (see ares_cryptoimp_thread_cleanup(), done on the event thread).
-   * Switch to the default (NULL) library context if FIPS is required. */
+  /* Errors that are left in the queue of this thread would confuse the
+   * application: SSL_get_error() looks at it */
+  ERR_set_mark();
+
+  /* A private library context isolates c-ares from the host application, which
+   * can load and unload providers or change the default properties of its own
+   * one at any time.  Accepted tradeoffs: only the "default" provider is
+   * loaded, so the providers and properties of openssl.cnf (notably FIPS) do
+   * not apply without ARES_FLAG_TLS_HOST_CONFIG or ARES_FLAG_TLS_FIPS; and each
+   * thread that used it must call OPENSSL_thread_stop_ex() before it is freed
+   * (see ares_cryptoimp_thread_cleanup(), done on the event thread). */
   (*ctx)->libctx = OSSL_LIB_CTX_new();
   if ((*ctx)->libctx == NULL) {
     /* Also fails when the process runs out of pthread keys: OpenSSL before
@@ -846,16 +1263,16 @@ ares_status_t ares_cryptoimp_ctx_init(ares_cryptoimp_ctx_t **ctx,
     status = ARES_ENOMEM; /* LCOV_EXCL_LINE: UntestablePath */
     goto done;            /* LCOV_EXCL_LINE: UntestablePath */
   }
-  (*ctx)->default_provider = OSSL_PROVIDER_load((*ctx)->libctx, "default");
-  if ((*ctx)->default_provider == NULL) {
-    status = ARES_ENOMEM; /* LCOV_EXCL_LINE: OutOfMemory */
-    goto done;            /* LCOV_EXCL_LINE: OutOfMemory */
+  status = ares_ossl_load_providers(*ctx, &conf);
+  if (status != ARES_SUCCESS) {
+    goto done;
   }
 
   (*ctx)->sslctx = SSL_CTX_new_ex((*ctx)->libctx, NULL, TLS_client_method());
   if ((*ctx)->sslctx == NULL) {
-    status = ARES_ENOMEM; /* LCOV_EXCL_LINE: OutOfMemory */
-    goto done;            /* LCOV_EXCL_LINE: OutOfMemory */
+    /* The configuration may have left nothing to use TLS with */
+    status = conf != NULL ? ARES_EFILE : ARES_ENOMEM;
+    goto done;
   }
 
   /* Missing trust anchors are not fatal (minimal containers often have none):
@@ -865,31 +1282,27 @@ ares_status_t ares_cryptoimp_ctx_init(ares_cryptoimp_ctx_t **ctx,
                                ares_crypto_ctx_get_ignore_env(crypto));
 
   SSL_CTX_set_app_data((*ctx)->sslctx, *ctx);
-  SSL_CTX_set_min_proto_version((*ctx)->sslctx, TLS1_2_VERSION);
   /* Resumption is managed by c-ares' own session cache; OpenSSL's internal
    * store would retain every session and evict c-ares entries on timeout.  The
    * new/remove callbacks still fire with the store off. */
   SSL_CTX_set_session_cache_mode(
     (*ctx)->sslctx, SSL_SESS_CACHE_CLIENT | SSL_SESS_CACHE_NO_INTERNAL_STORE);
-  /* Level 2 (112-bit).  Level 3 disables session tickets, and so 0-RTT, and
-   * rejects the RSA-2048 certificates common on public resolvers. */
-  SSL_CTX_set_security_level((*ctx)->sslctx, 2);
-  /* TLS 1.2 only with ECDHE and authenticated encryption.  RFC 9325 section
-   * 4.1 says not to negotiate RSA key transport or finite-field DHE (no
-   * forward secrecy, fragile), and section 4.2 recommends the ECDHE AES-GCM
-   * suites.  ChaCha20-Poly1305 is added for hosts without AES hardware, and
-   * CBC is left out entirely even though section 4.2 allows it with
-   * encrypt-then-MAC.  TLS 1.3 suites are configured separately and all
-   * qualify. */
-  if (SSL_CTX_set_cipher_list((*ctx)->sslctx,
-                              "ECDHE-ECDSA-AES128-GCM-SHA256:"
-                              "ECDHE-RSA-AES128-GCM-SHA256:"
-                              "ECDHE-ECDSA-AES256-GCM-SHA384:"
-                              "ECDHE-RSA-AES256-GCM-SHA384:"
-                              "ECDHE-ECDSA-CHACHA20-POLY1305:"
-                              "ECDHE-RSA-CHACHA20-POLY1305") != 1) {
-    status = ARES_ENOMEM; /* LCOV_EXCL_LINE: OutOfMemory */
-    goto done;            /* LCOV_EXCL_LINE: OutOfMemory */
+  if (conf != NULL) {
+    status = ares_ossl_apply_host_tls_config((*ctx)->sslctx, conf);
+    if (status != ARES_SUCCESS) {
+      goto done;
+    }
+    status = ares_ossl_tighten_host_config((*ctx)->sslctx);
+    if (status != ARES_SUCCESS) {
+      goto done; /* LCOV_EXCL_LINE: OutOfMemory */
+    }
+  } else {
+    SSL_CTX_set_min_proto_version((*ctx)->sslctx, TLS1_2_VERSION);
+    SSL_CTX_set_security_level((*ctx)->sslctx, ARES_OSSL_SECURITY_LEVEL);
+    if (SSL_CTX_set_cipher_list((*ctx)->sslctx, ARES_OSSL_TLS12_CIPHERS) != 1) {
+      status = ARES_ENOMEM; /* LCOV_EXCL_LINE: OutOfMemory */
+      goto done;            /* LCOV_EXCL_LINE: OutOfMemory */
+    }
   }
   SSL_CTX_set_mode((*ctx)->sslctx, SSL_MODE_ENABLE_PARTIAL_WRITE |
                                      SSL_MODE_ACCEPT_MOVING_WRITE_BUFFER);
@@ -912,13 +1325,12 @@ ares_status_t ares_cryptoimp_ctx_init(ares_cryptoimp_ctx_t **ctx,
   status = ARES_SUCCESS;
 
 done:
-  /* LCOV_EXCL_START: OutOfMemory */
+  NCONF_free(conf);
   if (status != ARES_SUCCESS) {
     ares_cryptoimp_ctx_destroy(*ctx);
     *ctx = NULL;
-    ERR_clear_error();
   }
-  /* LCOV_EXCL_STOP */
+  ERR_pop_to_mark();
   return status;
 }
 

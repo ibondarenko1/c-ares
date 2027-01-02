@@ -244,6 +244,10 @@ typedef enum {
 #define ARES_FLAG_DNS_ALLOW_DOWNGRADE (1 << 12)
 /* Clear the AD bit from servers that are not marked with trust-ad */
 #define ARES_FLAG_CLEAR_UNTRUSTED_AD (1 << 13)
+/* DNS over TLS follows the OpenSSL configuration of the host */
+#define ARES_FLAG_TLS_HOST_CONFIG (1 << 14)
+/* DNS over TLS only uses the FIPS provider of OpenSSL */
+#define ARES_FLAG_TLS_FIPS (1 << 15)
 
 /* Option mask values */
 #define ARES_OPT_FLAGS           (1 << 0)

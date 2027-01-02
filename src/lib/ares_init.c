@@ -371,6 +371,15 @@ int ares_init_options(ares_channel_t           **channelptr,
   if (channel->flags & ARES_FLAG_NOENV) {
     ares_crypto_ctx_set_ignore_env(channel->crypto_ctx);
   }
+  if (channel->flags & (ARES_FLAG_TLS_HOST_CONFIG | ARES_FLAG_TLS_FIPS)) {
+    status = ares_crypto_ctx_init_host(
+      channel->crypto_ctx,
+      channel->flags & ARES_FLAG_TLS_HOST_CONFIG ? ARES_TRUE : ARES_FALSE,
+      channel->flags & ARES_FLAG_TLS_FIPS ? ARES_TRUE : ARES_FALSE);
+    if (status != ARES_SUCCESS) {
+      goto done;
+    }
+  }
 
   /* Go ahead and let it initialize the query cache even if the ttl is 0 and
    * completely unused.  This reduces the number of different code paths that

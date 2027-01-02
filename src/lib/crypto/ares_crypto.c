@@ -47,6 +47,12 @@ struct ares_crypto_ctx {
   /*! The environment may not select trust anchors (ARES_FLAG_NOENV) */
   ares_bool_t           ignore_env;
 
+  /*! The host configures the backend (ARES_FLAG_TLS_HOST_CONFIG) */
+  ares_bool_t           host_config;
+
+  /*! Only use FIPS-validated algorithms (ARES_FLAG_TLS_FIPS) */
+  ares_bool_t           fips;
+
   /*! Copy of the certificates set by ares_tls_set_cadata(), or NULL */
   unsigned char        *ca_pem;
   size_t                ca_pem_len;
@@ -74,12 +80,45 @@ ares_bool_t ares_crypto_ctx_get_ignore_env(const ares_crypto_ctx_t *ctx)
   return ctx->ignore_env;
 }
 
+ares_bool_t ares_crypto_ctx_get_host_config(const ares_crypto_ctx_t *ctx)
+{
+  return ctx->host_config;
+}
+
+ares_bool_t ares_crypto_ctx_get_fips(const ares_crypto_ctx_t *ctx)
+{
+  return ctx->fips;
+}
+
 static ares_status_t ares_crypto_ctx_ensure_backend(ares_crypto_ctx_t *ctx)
 {
   if (ctx->imp_ctx != NULL) {
     return ARES_SUCCESS;
   }
   return ares_cryptoimp_ctx_init(&ctx->imp_ctx, ctx);
+}
+
+ares_status_t ares_crypto_ctx_init_host(ares_crypto_ctx_t *ctx,
+                                        ares_bool_t        host_config,
+                                        ares_bool_t        fips)
+{
+#ifdef CARES_CRYPTO_OPENSSL
+  ares_status_t status;
+
+  ctx->host_config = host_config;
+  ctx->fips        = fips;
+  status           = ares_crypto_ctx_ensure_backend(ctx);
+  if (status == ARES_SUCCESS) {
+    /* This thread may end without using TLS again */
+    ares_crypto_thread_cleanup(ctx);
+  }
+  return status;
+#else
+  /* Schannel has the configuration of Windows, which also turns on FIPS */
+  (void)ctx;
+  (void)host_config;
+  return fips ? ARES_ENOTIMP : ARES_SUCCESS;
+#endif
 }
 
 void ares_crypto_ctx_destroy(ares_crypto_ctx_t *ctx)
@@ -447,6 +486,16 @@ ares_bool_t ares_tls_drbg_reseed_counter(const ares_crypto_ctx_t *crypto_ctx,
     return ARES_FALSE;
   }
   return ares_tlsimp_drbg_reseed_counter(crypto_ctx->imp_ctx, counter);
+}
+
+ares_bool_t ares_tls_ossl_objects(const ares_crypto_ctx_t *crypto_ctx,
+                                  void **libctx, void **sslctx)
+{
+  if (crypto_ctx->imp_ctx == NULL) {
+    return ARES_FALSE;
+  }
+  ares_tlsimp_ossl_objects(crypto_ctx->imp_ctx, libctx, sslctx);
+  return ARES_TRUE;
 }
 #  endif
 

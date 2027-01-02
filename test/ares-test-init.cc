@@ -1180,6 +1180,24 @@ TEST_F(DefaultChannelTest, SetTLSCertificatesNotImplemented)
 }
 #endif
 
+#ifndef CARES_CRYPTO_OPENSSL
+/* There is no FIPS provider to select without OpenSSL, and no configuration to
+ * load */
+TEST_F(LibraryTest, TLSFlagsWithoutOpenSSL)
+{
+  struct ares_options opts    = {};
+  ares_channel_t     *channel = nullptr;
+
+  opts.flags = ARES_FLAG_TLS_FIPS;
+  EXPECT_EQ(ARES_ENOTIMP, ares_init_options(&channel, &opts, ARES_OPT_FLAGS));
+  EXPECT_EQ(nullptr, channel);
+
+  opts.flags = ARES_FLAG_TLS_HOST_CONFIG;
+  EXPECT_EQ(ARES_SUCCESS, ares_init_options(&channel, &opts, ARES_OPT_FLAGS));
+  ares_destroy(channel);
+}
+#endif
+
 TEST_F(DefaultChannelTest, SetAddresses) {
   ares_set_local_ip4(channel_, 0x01020304);
   byte addr6[16] = {0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08,

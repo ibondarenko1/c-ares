@@ -198,6 +198,52 @@ that are set with \fIARES_OPT_SERVERS\fP, \fIares_set_servers(3)\fP or
 the local host that is used if no server is configured.
 .IP
 This flag was added in c-ares 1.35.0.
+.TP 23
+.B ARES_FLAG_TLS_HOST_CONFIG
+For DNS over TLS, load the OpenSSL configuration of the host, which is usually
+the \fIopenssl.cnf\fP of the system.  c-ares has an OpenSSL library context of
+its own, so without this flag the providers and algorithm properties of the
+configuration, such as those for FIPS, don't apply to it.  Use the flag if they
+have to apply to all TLS connections of the host.
+.IP
+The flag also makes c-ares keep the TLS settings of the configuration that are
+stricter than its own: a higher minimum version or security level, and fewer
+cipher suites for TLS 1.2.  The requirements of c-ares stay, which are TLS 1.2
+or later, security level 2, and cipher suites with forward secrecy and
+authenticated encryption.  Other TLS settings, such as the groups, apply with and
+without the flag.
+.IP
+A stricter configuration can have a cost.  Security level 3 or higher rejects
+servers with an RSA-2048 certificate, which are common among public resolvers.
+TLS 1.2 as the maximum version turns off 0-RTT early data, and a session of TLS
+1.2 is usually resumed only once.
+.IP
+The file is the one that OpenSSL uses by default, or the one in
+\fIOPENSSL_CONF\fP.  That variable is ignored with \fBARES_FLAG_NOENV\fP.  It is
+read when the channel is created, which fails with \fBARES_EFILE\fP if the
+configuration can't be loaded, if a provider that it activates is missing, or if
+it leaves nothing to use TLS with.  Only the sections for providers, algorithm
+properties, the random generator and TLS connections are used.
+.IP
+The flag has no effect with the Schannel backend, which always follows the
+configuration of Windows.
+.IP
+This flag was added in c-ares 1.35.0.
+.TP 23
+.B ARES_FLAG_TLS_FIPS
+For DNS over TLS, only use the FIPS provider of OpenSSL.  It is loaded into the
+library context of c-ares, where the default property \fIfips=yes\fP is set.  This
+is for applications that turn on FIPS in their code.  If the configuration of the
+host does it, \fBARES_FLAG_TLS_HOST_CONFIG\fP is enough.  What the application has
+set for its own use of OpenSSL doesn't matter.
+.IP
+Creating the channel fails with \fBARES_ENOTIMP\fP if the FIPS provider can't be
+loaded, or if c-ares was built without OpenSSL.  The provider needs the settings
+that \fBopenssl fipsinstall\fP has written, unless the distribution has built them
+in.  They are part of the configuration of the host, so this flag usually has to
+be combined with \fBARES_FLAG_TLS_HOST_CONFIG\fP.
+.IP
+This flag was added in c-ares 1.35.0.
 .RE
 .TP 18
 .B ARES_OPT_TIMEOUT
@@ -483,7 +529,8 @@ following values:
 Initialization succeeded.
 .TP 14
 .B ARES_EFILE
-A configuration file could not be read.
+A configuration file could not be read, or the OpenSSL configuration for
+\fBARES_FLAG_TLS_HOST_CONFIG\fP could not be loaded.
 .TP 14
 .B ARES_ENOMEM
 The process's available memory was exhausted.
@@ -493,6 +540,10 @@ c-ares library initialization not yet performed.
 .TP 14
 .B ARES_ENOSERVER
 No DNS servers were available to use.
+.TP 14
+.B ARES_ENOTIMP
+\fBARES_FLAG_TLS_FIPS\fP was set, but the FIPS provider of OpenSSL is not
+available.
 .SH NOTES
 When initializing from
 .B /etc/resolv.conf,

@@ -45,6 +45,9 @@ extern "C" {
 #if defined(CARES_USE_CRYPTO) && defined(CARES_CRYPTO_OPENSSL) && \
   !defined(CARES_SYMBOL_HIDING) && !defined(_WIN32)
 #  define CARES_TEST_TLS_HARNESS 1
+#  include <openssl/conf.h>
+#  include <openssl/err.h>
+#  include <openssl/provider.h>
 #  include <openssl/ssl.h>
 #  include <openssl/pem.h>
 #  include <openssl/x509v3.h>
@@ -1180,6 +1183,329 @@ TEST_F(LibraryTest, CryptoTLS12Ciphers)
     EXPECT_NE(ARES_CONN_ERR_SUCCESS, h.PumpHandshake());
     EXPECT_EQ(ARES_TLS_STATE_ERROR, ares_tlsimp_get_state(h.tls_));
   }
+}
+
+/* While it exists, this is the OpenSSL configuration of the host that channels
+ * with ARES_FLAG_TLS_HOST_CONFIG load */
+class HostConfig {
+public:
+  explicit HostConfig(const std::string &contents)
+    : file_(contents), env_("OPENSSL_CONF", Filename())
+  {
+  }
+
+private:
+  const char *Filename() const
+  {
+    /* The library loads the configuration of the process only once.  Do it now,
+     * so that this one only goes to the channels. */
+    EXPECT_EQ(1, OPENSSL_init_ssl(0, nullptr));
+    return file_.filename();
+  }
+
+  TempFile file_;
+  EnvValue env_;
+};
+
+/* A configuration with these commands for all TLS connections */
+static std::string SystemDefault(const std::string &commands)
+{
+  return "openssl_conf = init\n[init]\nssl_conf = ssl\n[ssl]\n"
+         "system_default = sys\n[sys]\n" +
+         commands;
+}
+
+/* The OpenSSL objects of a channel, which has to have initialized them */
+struct OpenSSLObjects {
+  explicit OpenSSLObjects(const ares_channel_t *channel)
+  {
+    void *l = nullptr;
+    void *s = nullptr;
+    EXPECT_TRUE(ares_tls_ossl_objects(channel->crypto_ctx, &l, &s));
+    libctx = static_cast<OSSL_LIB_CTX *>(l);
+    sslctx = static_cast<SSL_CTX *>(s);
+  }
+
+  OSSL_LIB_CTX *libctx;
+  SSL_CTX      *sslctx;
+};
+
+/* Create a channel with these ARES_FLAG_* */
+static int InitWithFlags(ares_channel_t **channel, int flags)
+{
+  struct ares_options opts = {};
+  opts.flags               = flags;
+  return ares_init_options(channel, &opts, ARES_OPT_FLAGS);
+}
+
+/* The cipher suites that the client offers, without those of TLS 1.3 */
+static std::vector<std::string> OfferedTLS12Ciphers(const SSL *server)
+{
+  const STACK_OF(SSL_CIPHER) *ciphers = SSL_get_client_ciphers(server);
+  std::vector<std::string> out;
+
+  for (int i = 0; i < sk_SSL_CIPHER_num(ciphers); i++) {
+    const SSL_CIPHER *c = sk_SSL_CIPHER_value(ciphers, i);
+    if (SSL_CIPHER_get_kx_nid(c) != NID_kx_any) {
+      out.push_back(SSL_CIPHER_get_name(c));
+    }
+  }
+  return out;
+}
+
+/* Only a channel with the flag loads the configuration of the host */
+TEST_F(LibraryTest, CryptoTLSHostConfig)
+{
+  const int  kHost = ARES_FLAG_TLS_HOST_CONFIG;
+  HostConfig config(SystemDefault("CipherString = ECDHE-RSA-AES256-GCM-SHA384:"
+                                  "ECDHE-ECDSA-AES256-GCM-SHA384:"
+                                  "ECDHE-ECDSA-AES128-SHA\n"));
+  {
+    TLSHarness h;
+    ASSERT_TRUE(h.Init(true));
+    ASSERT_EQ(ARES_CONN_ERR_SUCCESS, h.PumpHandshake());
+    EXPECT_EQ((size_t)6, OfferedTLS12Ciphers(h.sssl_).size());
+  }
+  {
+    /* The suites that both allow.  The CBC one is not added. */
+    TLSHarness h;
+    ASSERT_TRUE(h.Init(true, 0, nullptr, kHost));
+    ASSERT_EQ(ARES_CONN_ERR_SUCCESS, h.PumpHandshake());
+    EXPECT_EQ((std::vector<std::string>{ "ECDHE-RSA-AES256-GCM-SHA384",
+                                         "ECDHE-ECDSA-AES256-GCM-SHA384" }),
+              OfferedTLS12Ciphers(h.sssl_));
+  }
+}
+
+/* The prefix is how the configuration of Fedora and RHEL has it */
+TEST_F(LibraryTest, CryptoTLSHostConfigMinProtocol)
+{
+  HostConfig config(SystemDefault("TLS.MinProtocol = TLSv1.3\n"
+                                  "DTLS.MinProtocol = DTLSv1.2\n"));
+  for (int flags : { 0, ARES_FLAG_TLS_HOST_CONFIG }) {
+    TLSHarness h;
+    ASSERT_TRUE(h.Init(true, 0, nullptr, flags));
+    ASSERT_EQ(1, SSL_set_max_proto_version(h.sssl_, TLS1_2_VERSION));
+    if (flags == 0) {
+      EXPECT_EQ(ARES_CONN_ERR_SUCCESS, h.PumpHandshake());
+    } else {
+      EXPECT_NE(ARES_CONN_ERR_SUCCESS, h.PumpHandshake());
+    }
+  }
+}
+
+/* No suite is left for TLS 1.2, which must not bring back the ones that the
+ * host doesn't allow */
+TEST_F(LibraryTest, CryptoTLSHostConfigOnlyTLS13)
+{
+  HostConfig config(SystemDefault("CipherString = ECDHE-ECDSA-AES128-SHA\n"));
+  {
+    TLSHarness h;
+    ASSERT_TRUE(h.Init(true, 0, nullptr, ARES_FLAG_TLS_HOST_CONFIG));
+    EXPECT_EQ(ARES_CONN_ERR_SUCCESS, h.PumpHandshake());
+    EXPECT_EQ(TLS1_3_VERSION, SSL_version(h.sssl_));
+    EXPECT_TRUE(OfferedTLS12Ciphers(h.sssl_).empty());
+  }
+  {
+    TLSHarness h;
+    ASSERT_TRUE(h.Init(true, 0, nullptr, ARES_FLAG_TLS_HOST_CONFIG));
+    ASSERT_EQ(1, SSL_set_max_proto_version(h.sssl_, TLS1_2_VERSION));
+    EXPECT_NE(ARES_CONN_ERR_SUCCESS, h.PumpHandshake());
+  }
+}
+
+/* A weaker configuration of the host doesn't make c-ares weaker */
+TEST_F(LibraryTest, CryptoTLSHostConfigWeak)
+{
+  HostConfig config(SystemDefault("MinProtocol = TLSv1\n"
+                                  "CipherString = ALL:@SECLEVEL=0\n"));
+  {
+    TLSHarness h;
+    ASSERT_TRUE(h.Init(true, 0, nullptr, ARES_FLAG_TLS_HOST_CONFIG));
+    OpenSSLObjects ossl(h.channel_);
+    EXPECT_EQ(2, SSL_CTX_get_security_level(ossl.sslctx));
+    EXPECT_EQ(TLS1_2_VERSION, SSL_CTX_get_min_proto_version(ossl.sslctx));
+    EXPECT_EQ(ARES_CONN_ERR_SUCCESS, h.PumpHandshake());
+    EXPECT_EQ((size_t)6, OfferedTLS12Ciphers(h.sssl_).size());
+  }
+  {
+    TLSHarness h;
+    ASSERT_TRUE(h.Init(true, 0, nullptr, ARES_FLAG_TLS_HOST_CONFIG));
+    ASSERT_EQ(1, SSL_set_min_proto_version(h.sssl_, TLS1_VERSION));
+    ASSERT_EQ(1, SSL_set_max_proto_version(h.sssl_, TLS1_1_VERSION));
+    EXPECT_NE(ARES_CONN_ERR_SUCCESS, h.PumpHandshake());
+  }
+}
+
+/* A higher security level of the host is kept, also by a copy of the channel */
+TEST_F(LibraryTest, CryptoTLSHostConfigSecurityLevel)
+{
+  HostConfig      config(SystemDefault("CipherString = DEFAULT:@SECLEVEL=3\n"));
+  ares_channel_t *channel = nullptr;
+  ares_channel_t *copy    = nullptr;
+  ASSERT_EQ(ARES_SUCCESS, InitWithFlags(&channel, ARES_FLAG_TLS_HOST_CONFIG));
+  EXPECT_EQ(3, SSL_CTX_get_security_level(OpenSSLObjects(channel).sslctx));
+  EXPECT_EQ(ARES_SUCCESS, ares_dup(&copy, channel));
+  EXPECT_EQ(3, SSL_CTX_get_security_level(OpenSSLObjects(copy).sslctx));
+  ares_destroy(copy);
+  ares_destroy(channel);
+
+  /* It doesn't turn off the resumption of sessions with TLS 1.3 */
+  {
+    TLSHarness h;
+    ASSERT_TRUE(h.Init(true, 0, nullptr, ARES_FLAG_TLS_HOST_CONFIG));
+    ASSERT_TRUE(h.PrimeSession());
+    ASSERT_TRUE(h.Reconnect(false));
+    EXPECT_EQ(ARES_CONN_ERR_SUCCESS, h.PumpHandshake());
+    EXPECT_EQ(1, SSL_session_reused(h.sssl_));
+  }
+
+  TLSHarness h;
+  ASSERT_TRUE(h.Init(true));
+  EXPECT_EQ(2, SSL_CTX_get_security_level(OpenSSLObjects(h.channel_).sslctx));
+}
+
+/* The providers and properties of the configuration only go to the library
+ * context of the channel.  Nothing in it changes the process, so it can also be
+ * loaded many times. */
+TEST_F(LibraryTest, CryptoTLSHostConfigProviders)
+{
+  HostConfig config("openssl_conf = init\n"
+                    "[init]\n"
+                    "oid_section = oids\n"
+                    "providers = provs\n"
+                    "alg_section = algs\n"
+                    "ssl_conf = ssl\n"
+                    "[oids]\n"
+                    "caresTestHostConfig = 1.3.6.1.4.1.99999.1255\n"
+                    "[provs]\n"
+                    "default = default_provider\n"
+                    "1.base = on\n"
+                    "missing = soft\n"
+                    "off = not_activated\n"
+                    "[default_provider]\n"
+                    "activate = 1\n"
+                    "[on]\n"
+                    "activate = yes\n"
+                    "[soft]\n"
+                    "identity = cares-test-missing\n"
+                    "soft_load = 1\n"
+                    "activate = 1\n"
+                    "[not_activated]\n"
+                    "module = cares-test-off\n"
+                    "[algs]\n"
+                    "default_properties = ?provider=base\n"
+                    "[ssl]\n"
+                    "other = sys\n"
+                    "[sys]\n"
+                    "MinProtocol = TLSv1.3\n");
+
+  for (int i = 0; i < 2; i++) {
+    TLSHarness h;
+    ERR_clear_error();
+    ASSERT_TRUE(h.Init(true, 0, nullptr, ARES_FLAG_TLS_HOST_CONFIG));
+    EXPECT_EQ((unsigned long)0, ERR_peek_error());
+    OpenSSLObjects ossl(h.channel_);
+    EXPECT_TRUE(OSSL_PROVIDER_available(ossl.libctx, "default"));
+    EXPECT_TRUE(OSSL_PROVIDER_available(ossl.libctx, "base"));
+    EXPECT_EQ(TLS1_2_VERSION, SSL_CTX_get_min_proto_version(ossl.sslctx));
+    EXPECT_EQ(ARES_CONN_ERR_SUCCESS, h.PumpHandshake());
+  }
+  EXPECT_FALSE(OSSL_PROVIDER_available(nullptr, "base"));
+  EXPECT_EQ(NID_undef, OBJ_sn2nid("caresTestHostConfig"));
+
+  TLSHarness h;
+  ASSERT_TRUE(h.Init(true));
+  EXPECT_FALSE(
+    OSSL_PROVIDER_available(OpenSSLObjects(h.channel_).libctx, "base"));
+}
+
+/* Without a working configuration there is no channel, instead of one that
+ * doesn't follow it */
+TEST_F(LibraryTest, CryptoTLSHostConfigError)
+{
+  const std::string kProviders           = "openssl_conf = init\n[init]\n"
+                                           "providers = provs\n[provs]\n";
+  const std::string kDefault             = "default = on\n[on]\nactivate = 1\n";
+  const std::vector<std::string> configs = {
+    "openssl_conf = init\n[init\n", /* Syntax */
+    "openssl_conf = init\n",        /* Missing section */
+    "openssl_conf = init\n[init]\nproviders = provs\n",
+    kProviders + "cares-test-missing = on\n" + kDefault,
+    kProviders + "base = on\n[on]\nactivate = 1\n", /* Has no algorithms */
+    SystemDefault("MinProtocol = TLSv9\n"),
+  };
+
+  for (const auto &contents : configs) {
+    SCOPED_TRACE(contents);
+    HostConfig      config(contents);
+    ares_channel_t *channel = nullptr;
+
+    /* No errors are left for an SSL_get_error() of the application */
+    ERR_clear_error();
+    EXPECT_EQ(ARES_EFILE, InitWithFlags(&channel, ARES_FLAG_TLS_HOST_CONFIG));
+    EXPECT_EQ(nullptr, channel);
+    EXPECT_EQ((unsigned long)0, ERR_peek_error());
+
+    EXPECT_EQ(ARES_SUCCESS, InitWithFlags(&channel, 0));
+    ares_destroy(channel);
+  }
+
+  EnvValue        missing("OPENSSL_CONF", "/nonexistent/openssl.cnf");
+  ares_channel_t *channel = nullptr;
+  EXPECT_EQ(ARES_EFILE, InitWithFlags(&channel, ARES_FLAG_TLS_HOST_CONFIG));
+}
+
+/* A configuration that has nothing for the library is fine */
+TEST_F(LibraryTest, CryptoTLSHostConfigEmpty)
+{
+  HostConfig config("# Nothing\n");
+  TLSHarness h;
+  ASSERT_TRUE(h.Init(true, 0, nullptr, ARES_FLAG_TLS_HOST_CONFIG));
+  EXPECT_EQ(ARES_CONN_ERR_SUCCESS, h.PumpHandshake());
+  EXPECT_EQ((size_t)6, OfferedTLS12Ciphers(h.sssl_).size());
+}
+
+/* The environment doesn't select the configuration with ARES_FLAG_NOENV */
+TEST_F(LibraryTest, CryptoTLSHostConfigNoEnv)
+{
+  HostConfig      config(SystemDefault("CipherString = DEFAULT:@SECLEVEL=5\n"));
+  ares_channel_t *channel = nullptr;
+  int rc = InitWithFlags(&channel, ARES_FLAG_TLS_HOST_CONFIG | ARES_FLAG_NOENV);
+
+  if (rc == ARES_SUCCESS) {
+    EXPECT_NE(5, SSL_CTX_get_security_level(OpenSSLObjects(channel).sslctx));
+  } else {
+    /* OpenSSL has no configuration here */
+    EXPECT_EQ(ARES_EFILE, rc);
+  }
+  ares_destroy(channel);
+}
+
+/* A channel never goes without the FIPS provider if it asks for it */
+TEST_F(LibraryTest, CryptoTLSFIPS)
+{
+  /* Not freed, which keeps the provider loaded: that of OpenSSL 4 leaks a lock
+   * when it is unloaded */
+  static OSSL_LIB_CTX *libctx  = OSSL_LIB_CTX_new();
+  OSSL_PROVIDER       *fips    = OSSL_PROVIDER_load(libctx, "fips");
+  ares_channel_t      *channel = nullptr;
+  int                  rc      = InitWithFlags(&channel, ARES_FLAG_TLS_FIPS);
+
+  ERR_clear_error();
+  if (fips == nullptr) {
+    EXPECT_EQ(ARES_ENOTIMP, rc);
+    EXPECT_EQ(nullptr, channel);
+  } else {
+    /* Some distributions have it, and it works without a configuration */
+    ASSERT_EQ(ARES_SUCCESS, rc);
+    OpenSSLObjects ossl(channel);
+    EXPECT_TRUE(OSSL_PROVIDER_available(ossl.libctx, "fips"));
+    EXPECT_FALSE(OSSL_PROVIDER_available(ossl.libctx, "default"));
+    EXPECT_TRUE(EVP_default_properties_is_fips_enabled(ossl.libctx));
+    EXPECT_FALSE(EVP_default_properties_is_fips_enabled(nullptr));
+  }
+  ares_destroy(channel);
 }
 
 TEST_F(LibraryTest, CryptoTLSWantFlags)

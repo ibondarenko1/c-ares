@@ -112,6 +112,42 @@ void ares_crypto_ctx_set_ignore_env(ares_crypto_ctx_t *ctx);
  */
 ares_bool_t ares_crypto_ctx_get_ignore_env(const ares_crypto_ctx_t *ctx);
 
+/*! Initialize the backend with the configuration that the host has for it
+ *  (ARES_FLAG_TLS_HOST_CONFIG), with FIPS-validated algorithms only
+ *  (ARES_FLAG_TLS_FIPS), or both.  This is not deferred to the first TLS
+ *  use, so that the channel can't be created if it doesn't work.  Must be
+ *  called after ares_crypto_ctx_set_ignore_env() and before anything that
+ *  uses TLS.
+ *
+ *  Schannel always has the configuration of the system, so \p host_config
+ *  has no effect there.
+ *
+ *  \param[in] ctx         Channel crypto context
+ *  \param[in] host_config Whether to load the configuration of the host
+ *  \param[in] fips        Whether to only use FIPS-validated algorithms
+ *  \return ARES_SUCCESS, ARES_EFILE if the configuration can't be loaded,
+ *          ARES_ENOTIMP if \p fips is not available, or ARES_ENOMEM
+ */
+ares_status_t ares_crypto_ctx_init_host(ares_crypto_ctx_t *ctx,
+                                        ares_bool_t        host_config,
+                                        ares_bool_t        fips);
+
+/*! Whether the backend has the configuration of the host, see
+ *  ares_crypto_ctx_init_host().
+ *
+ *  \param[in] ctx Channel crypto context
+ *  \return ARES_TRUE if it does, ARES_FALSE otherwise
+ */
+ares_bool_t ares_crypto_ctx_get_host_config(const ares_crypto_ctx_t *ctx);
+
+/*! Whether the backend may only use FIPS-validated algorithms, see
+ *  ares_crypto_ctx_init_host().
+ *
+ *  \param[in] ctx Channel crypto context
+ *  \return ARES_TRUE if so, ARES_FALSE otherwise
+ */
+ares_bool_t ares_crypto_ctx_get_fips(const ares_crypto_ctx_t *ctx);
+
 /*! Destroy a crypto context created by ares_crypto_ctx_init(), along with its
  *  session cache and backend.  Every TLS session object created from it must
  *  already be destroyed.
@@ -303,6 +339,18 @@ void *ares_tls_session_get(ares_crypto_ctx_t *crypto_ctx,
  */
 ares_bool_t ares_tls_drbg_reseed_counter(const ares_crypto_ctx_t *crypto_ctx,
                                          unsigned int            *counter);
+
+/*! Return the OpenSSL objects of this channel.  Exposed so the test suite can
+ *  verify how they are configured.  Their types are spelled out as void *
+ *  to not need the OpenSSL headers here.
+ *
+ *  \param[in]  crypto_ctx Channel crypto context
+ *  \param[out] libctx     The OSSL_LIB_CTX, never NULL
+ *  \param[out] sslctx     The SSL_CTX, never NULL
+ *  \return ARES_TRUE if the backend is initialized, otherwise ARES_FALSE
+ */
+ares_bool_t ares_tls_ossl_objects(const ares_crypto_ctx_t *crypto_ctx,
+                                  void **libctx, void **sslctx);
 #endif
 
 #if defined(CARES_CRYPTO_OPENSSL) && !defined(_WIN32)
@@ -426,6 +474,15 @@ ares_status_t ares_tlsimp_set_cadata(ares_cryptoimp_ctx_t *ctx,
  */
 ares_bool_t ares_tlsimp_drbg_reseed_counter(const ares_cryptoimp_ctx_t *ctx,
                                             unsigned int *counter);
+
+/*! OpenSSL backend implementation of ares_tls_ossl_objects().
+ *
+ *  \param[in]  ctx    Initialized backend context
+ *  \param[out] libctx The OSSL_LIB_CTX
+ *  \param[out] sslctx The SSL_CTX
+ */
+void ares_tlsimp_ossl_objects(const ares_cryptoimp_ctx_t *ctx, void **libctx,
+                              void **sslctx);
 #endif
 #if defined(CARES_CRYPTO_OPENSSL) && !defined(_WIN32)
 /*! OpenSSL backend implementation of ares_tls_load_ca_paths().

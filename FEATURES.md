@@ -315,14 +315,19 @@ with everything queued behind it.
   must be explicit (RFC 8310 §6.5's soft-fail authentication attempt is not
   implemented).  Use `verify=strict` (or `default` with a `hostname`) to
   authenticate the server.
-- **OpenSSL backend uses a private library context.**  c-ares' TLS is isolated
-  from the host application's global OpenSSL configuration, so the host's
-  `openssl.cnf` and system providers (including **FIPS**) do not apply — DoT is
-  not FIPS-validated even in a FIPS deployment.  A future opt-in will allow
-  using the process-default context for such deployments.  If you drive c-ares
-  TLS on your own short-lived threads (instead of the built-in event thread),
-  reuse one thread for the channel's lifetime to avoid a small per-thread
-  OpenSSL leak.
+- **OpenSSL backend uses a private library context.**  Other code in the
+  process can change OpenSSL's default one at any time.  The providers and
+  algorithm properties of the host's `openssl.cnf` (including **FIPS**)
+  therefore do not apply by default, so DoT is not FIPS-validated even in a FIPS
+  deployment.  Its TLS settings do apply, except for the minimum version, the
+  security level and the TLS 1.2 cipher suites, which c-ares sets itself.
+  `ARES_FLAG_TLS_HOST_CONFIG` loads the configuration into the private context,
+  and keeps those three settings if they are stricter than what c-ares requires.
+  `ARES_FLAG_TLS_FIPS` is for applications that turn on FIPS in their code.
+  Creating the channel fails if the configuration or the FIPS provider can't be
+  loaded.  If you drive c-ares TLS on your own short-lived threads (instead of
+  the built-in event thread), reuse one thread for the channel's lifetime to
+  avoid a small per-thread OpenSSL leak.
 - **Concurrent DoT channel limit with OpenSSL older than 3.6.**  Each channel
   using DNS over TLS takes three pthread keys (released when the channel is
   destroyed).  On systems with a small per-process key limit such as musl
