@@ -7,6 +7,7 @@ c.load_verify_locations(ca)
 c.verify_mode = ssl.CERT_OPTIONAL
 v = ssl.TLSVersion.TLSv1_2 if ver == '12' else ssl.TLSVersion.TLSv1_3
 c.minimum_version = c.maximum_version = v
+if ver == 'any': c.minimum_version = ssl.TLSVersion.TLSv1_2
 s = socket.create_server(('127.0.0.1', port))
 print(ssl.OPENSSL_VERSION, 'port', port, ver, flush=True)
 while True:

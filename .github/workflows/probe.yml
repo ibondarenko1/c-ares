@@ -13,6 +13,6 @@ jobs:
         with:
           persist-credentials: false
       - shell: bash
-        run: ./mk.sh "$PWD" && gcc -O1 st.c -o st.exe -lsecur32 -lcrypt32 -lncrypt -lbcrypt -lws2_32
+        run: ./mk.sh "$PWD" && gcc -O1 st.c -o st.exe -lsecur32 -lcrypt32 -lncrypt -lbcrypt -lws2_32 -ladvapi32
       - shell: pwsh
         run: ./run.ps1

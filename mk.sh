@@ -24,4 +24,7 @@ done
 openssl pkey -in client-ec.key -traditional -out client-ec-trad.key
 openssl pkey -in client-rsa.key -traditional -out client-rsa-trad.key
 openssl pkcs12 -export -in client-ec.pem -inkey client-ec.key -passout pass:secret -out client-ec.pfx
+openssl pkcs12 -export -in client-rsa.pem -inkey client-rsa.key -passout pass:secret -out client-rsa.pfx
+openssl pkcs12 -export -in client-rsa.pem -inkey client-rsa.key -passout pass:secret -CSP 'Microsoft Enhanced RSA and AES Cryptographic Provider' -out client-rsa-csp.pfx
+openssl pkcs12 -export -in client-rsa.pem -inkey client-rsa.key -passout pass:secret -CSP 'Microsoft Software Key Storage Provider' -out client-rsa-ksp.pfx
 ls

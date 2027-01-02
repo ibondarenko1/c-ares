@@ -1,4 +1,4 @@
-/* st.exe port cert.pem|file.pfx key.pem password|- import(ncrypt|keyctx|pfx) cred(modern|legacy) */
+/* st.exe port cert.pem|file.pfx key.pem password|- import(ncrypt|keyctx|pfx|capi|named) cred(modern|legacy) */
 #define WIN32_LEAN_AND_MEAN
 #define SCHANNEL_USE_BLACKLISTS
 #define SECURITY_WIN32
@@ -18,23 +18,33 @@ int main(int c,char **v){
  WSADATA w; SOCKET s; struct sockaddr_in a; DWORD n,dn; char *t; BYTE *d; PCCERT_CONTEXT cert; NCRYPT_PROV_HANDLE prov; NCRYPT_KEY_HANDLE key=0; SECURITY_STATUS ss; WCHAR pw[100]; NCryptBuffer b; NCryptBufferDesc bd; HCERTSTORE st;
  CredHandle anon,cli; CtxtHandle ctx; TimeStamp ts; static char in[200000]; int inlen=0,have=0,usecli=0; const char *next;
  (void)c; WSAStartup(0x202,&w);
- if(!strcmp(v[5],"pfx")){ CRYPT_DATA_BLOB pb; t=slurp(v[2],&n); pb.pbData=(BYTE*)t; pb.cbData=n; MultiByteToWideChar(CP_UTF8,0,v[4],-1,pw,100); st=PFXImportCertStore(&pb,pw,PKCS12_NO_PERSIST_KEY); printf("pfx store %p %08lx\n",(void*)st,st?0:GetLastError()); if(!st) return 1; cert=CertFindCertificateInStore(st,X509_ASN_ENCODING,0,CERT_FIND_HAS_PRIVATE_KEY,NULL,NULL); printf("cert %p\n",(void*)cert); if(!cert) return 1; goto acquire; }
+ if(!strcmp(v[5],"pfx")){ CRYPT_DATA_BLOB pb; t=slurp(v[2],&n); pb.pbData=(BYTE*)t; pb.cbData=n; MultiByteToWideChar(CP_UTF8,0,v[4],-1,pw,100); st=PFXImportCertStore(&pb,pw,PKCS12_NO_PERSIST_KEY); printf("pfx store %p %08lx\n",(void*)st,st?0:GetLastError()); if(!st) return 1; cert=CertFindCertificateInStore(st,X509_ASN_ENCODING,0,CERT_FIND_HAS_PRIVATE_KEY,NULL,NULL); printf("cert %p\n",(void*)cert); if(!cert) return 1; { CERT_KEY_CONTEXT kc; DWORD l=sizeof kc; memset(&kc,0,sizeof kc); if(CertGetCertificateContextProperty(cert,CERT_KEY_CONTEXT_PROP_ID,&kc,&l)) printf("key spec %08lx\n",kc.dwKeySpec); else printf("no key context %08lx\n",GetLastError()); l=0; printf("key prov info %d\n",CertGetCertificateContextProperty(cert,CERT_KEY_PROV_INFO_PROP_ID,NULL,&l)); } goto acquire; }
  st=CertOpenStore(CERT_STORE_PROV_MEMORY,0,0,0,NULL);
  t=slurp(v[2],&n); d=pem(t,&dn);
  if(!CertAddEncodedCertificateToStore(st,X509_ASN_ENCODING,d,dn,CERT_STORE_ADD_ALWAYS,&cert)){printf("cert %08lx\n",GetLastError());return 1;}
  next=strstr(t+10,"-----BEGIN CERT"); if(next){ d=pem(next,&dn); printf("intermediate added %d\n",CertAddEncodedCertificateToStore(st,X509_ASN_ENCODING,d,dn,CERT_STORE_ADD_ALWAYS,NULL)); }
  t=slurp(v[3],&n); d=pem(t,&dn);
+ if(!strcmp(v[5],"capi")){ CRYPT_PRIVATE_KEY_INFO *pk; DWORD l=0; BYTE *blob; HCRYPTPROV hp; HCRYPTKEY hk; CERT_KEY_CONTEXT kc;
+  if(!CryptDecodeObjectEx(X509_ASN_ENCODING|PKCS_7_ASN_ENCODING,PKCS_PRIVATE_KEY_INFO,d,dn,CRYPT_DECODE_ALLOC_FLAG,NULL,&pk,&l)){printf("pkcs8 %08lx\n",GetLastError());return 1;}
+  printf("algorithm %s\n",pk->Algorithm.pszObjId); l=0;
+  if(!CryptDecodeObjectEx(X509_ASN_ENCODING|PKCS_7_ASN_ENCODING,PKCS_RSA_PRIVATE_KEY,pk->PrivateKey.pbData,pk->PrivateKey.cbData,CRYPT_DECODE_ALLOC_FLAG,NULL,&blob,&l)){printf("rsa %08lx\n",GetLastError());return 1;}
+  if(!CryptAcquireContextA(&hp,NULL,MS_ENH_RSA_AES_PROV_A,PROV_RSA_AES,CRYPT_VERIFYCONTEXT)){printf("context %08lx\n",GetLastError());return 1;}
+  if(!CryptImportKey(hp,blob,l,0,0,&hk)){printf("capi import %08lx\n",GetLastError());return 1;}
+  memset(&kc,0,sizeof kc); kc.cbSize=sizeof kc; kc.hCryptProv=hp; kc.dwKeySpec=AT_KEYEXCHANGE; if(!CertSetCertificateContextProperty(cert,CERT_KEY_CONTEXT_PROP_ID,0,&kc)) printf("setprop %08lx\n",GetLastError());
+  puts("capi import ok"); goto acquire; }
  ss=NCryptOpenStorageProvider(&prov,MS_KEY_STORAGE_PROVIDER,0); if(ss){printf("prov %08lx\n",ss);return 1;}
  if(strcmp(v[4],"-")){ MultiByteToWideChar(CP_UTF8,0,v[4],-1,pw,100); b.BufferType=NCRYPTBUFFER_PKCS_SECRET; b.pvBuffer=pw; b.cbBuffer=(ULONG)((wcslen(pw)+1)*2); bd.ulVersion=NCRYPTBUFFER_VERSION; bd.cBuffers=1; bd.pBuffers=&b; }
- ss=NCryptImportKey(prov,0,NCRYPT_PKCS8_PRIVATE_KEY_BLOB,strcmp(v[4],"-")?&bd:NULL,&key,d,dn,NCRYPT_SILENT_FLAG); printf("import %08lx\n",ss); if(ss) return 1;
+ if(!strcmp(v[5],"named")){ static WCHAR nm[]=L"c-ares probe"; b.BufferType=NCRYPTBUFFER_PKCS_KEY_NAME; b.pvBuffer=nm; b.cbBuffer=sizeof nm; bd.ulVersion=NCRYPTBUFFER_VERSION; bd.cBuffers=1; bd.pBuffers=&b; }
+ ss=NCryptImportKey(prov,0,NCRYPT_PKCS8_PRIVATE_KEY_BLOB,strcmp(v[4],"-")||!strcmp(v[5],"named")?&bd:NULL,&key,d,dn,NCRYPT_SILENT_FLAG); printf("import %08lx\n",ss); if(ss) return 1;
  { WCHAR nm[200]=L""; DWORD r=0; SECURITY_STATUS q=NCryptGetProperty(key,NCRYPT_NAME_PROPERTY,(PBYTE)nm,sizeof nm-2,&r,0); DWORD ex=0; SECURITY_STATUS q2=NCryptGetProperty(key,NCRYPT_EXPORT_POLICY_PROPERTY,(PBYTE)&ex,4,&r,0); printf("name %08lx '%ls' export policy %08lx %lu\n",q,nm,q2,ex); }
  if(!strcmp(v[5],"ncrypt")){ if(!CertSetCertificateContextProperty(cert,CERT_NCRYPT_KEY_HANDLE_PROP_ID,0,&key)) printf("setprop %08lx\n",GetLastError()); }
  else { CERT_KEY_CONTEXT kc; memset(&kc,0,sizeof kc); kc.cbSize=sizeof kc; kc.hNCryptKey=key; kc.dwKeySpec=CERT_NCRYPT_KEY_SPEC; if(!CertSetCertificateContextProperty(cert,CERT_KEY_CONTEXT_PROP_ID,0,&kc)) printf("setprop %08lx\n",GetLastError()); }
  { DWORD l=0; CERT_PUBLIC_KEY_INFO *pi; if(CryptExportPublicKeyInfoEx(key,CERT_NCRYPT_KEY_SPEC,X509_ASN_ENCODING,NULL,0,NULL,NULL,&l)&&(pi=malloc(l))!=NULL&&CryptExportPublicKeyInfoEx(key,CERT_NCRYPT_KEY_SPEC,X509_ASN_ENCODING,NULL,0,NULL,pi,&l)) printf("public keys equal %d, bits %lu\n",CertComparePublicKeyInfo(X509_ASN_ENCODING,&cert->pCertInfo->SubjectPublicKeyInfo,pi),CertGetPublicKeyLength(X509_ASN_ENCODING,&cert->pCertInfo->SubjectPublicKeyInfo)); else printf("export public %08lx\n",GetLastError()); }
 acquire:
- { int i; for(i=0;i<2;i++){ CredHandle *h=i?&cli:&anon; if(!strcmp(v[6],"modern")){ SCH_CREDENTIALS cr; memset(&cr,0,sizeof cr); cr.dwVersion=SCH_CREDENTIALS_VERSION; cr.dwFlags=SCH_CRED_MANUAL_CRED_VALIDATION|SCH_CRED_NO_DEFAULT_CREDS|SCH_USE_STRONG_CRYPTO; if(i){cr.cCreds=1;cr.paCred=&cert;} ss=AcquireCredentialsHandleA(NULL,(char*)UNISP_NAME_A,SECPKG_CRED_OUTBOUND,NULL,&cr,NULL,NULL,h,&ts); }
+ { int i; for(i=0;i<2;i++){ CredHandle *h=i?&cli:&anon; if(!strcmp(v[6],"modern")){ SCH_CREDENTIALS cr; memset(&cr,0,sizeof cr); cr.dwVersion=SCH_CREDENTIALS_VERSION; { static TLS_PARAMETERS tp; memset(&tp,0,sizeof tp); tp.grbitDisabledProtocols=(DWORD)~SP_PROT_TLS1_2_CLIENT; if(getenv("NO13")){ cr.cTlsParameters=1; cr.pTlsParameters=&tp; } } cr.dwFlags=SCH_CRED_MANUAL_CRED_VALIDATION|SCH_CRED_NO_DEFAULT_CREDS|SCH_USE_STRONG_CRYPTO; if(i){cr.cCreds=1;cr.paCred=&cert;} ss=AcquireCredentialsHandleA(NULL,(char*)UNISP_NAME_A,SECPKG_CRED_OUTBOUND,NULL,&cr,NULL,NULL,h,&ts); }
    else { SCHANNEL_CRED cr; memset(&cr,0,sizeof cr); cr.dwVersion=SCHANNEL_CRED_VERSION; cr.dwFlags=SCH_CRED_MANUAL_CRED_VALIDATION|SCH_CRED_NO_DEFAULT_CREDS|SCH_USE_STRONG_CRYPTO; cr.grbitEnabledProtocols=SP_PROT_TLS1_2_CLIENT; if(i){cr.cCreds=1;cr.paCred=&cert;} ss=AcquireCredentialsHandleA(NULL,(char*)UNISP_NAME_A,SECPKG_CRED_OUTBOUND,NULL,&cr,NULL,NULL,h,&ts); }
    printf("acquire %s %08lx\n",i?"client":"anonymous",ss); if(ss) return 2; } }
+ if(!strcmp(v[5],"named")){ printf("delete %08lx\n",NCryptDeleteKey(key,0)); key=0; }
  s=socket(AF_INET,SOCK_STREAM,0); memset(&a,0,sizeof a); a.sin_family=AF_INET; a.sin_port=htons((u_short)atoi(v[1])); a.sin_addr.s_addr=htonl(INADDR_LOOPBACK); if(connect(s,(struct sockaddr*)&a,sizeof a)){printf("connect %d\n",WSAGetLastError());return 1;}
  { int reinvoke=0; for(;;){ SecBuffer ib[2],ob[2]; SecBufferDesc id={SECBUFFER_VERSION,2,ib},od={SECBUFFER_VERSION,2,ob}; ULONG fl=0; int i;
    if(have && !reinvoke){ int r=recv(s,in+inlen,sizeof in-inlen,0); if(r<=0){printf("recv %d %d\n",r,WSAGetLastError());return 3;} inlen+=r; }
