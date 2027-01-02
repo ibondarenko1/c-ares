@@ -1,0 +1,18 @@
+name: Schannel client certificates
+on: push
+permissions: {}
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - shell: bash
+        run: ./mk.sh "$PWD" && gcc -O1 st.c -o st.exe -lsecur32 -lcrypt32 -lncrypt -lbcrypt -lws2_32
+      - shell: pwsh
+        run: ./run.ps1
